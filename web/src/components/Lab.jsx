@@ -162,13 +162,15 @@ export default function Lab({ datasets }) {
       {key === "custom" && upload && (
         <fieldset className="lab-columns">
           <legend>Columns to cluster on</legend>
-          {upload.columns.map((c) => (
-            <label key={c.index} className="lab-column">
-              <input type="checkbox" checked={c.include} onChange={() => toggleColumn(c.index)} />
-              {c.name}
-              {c.text !== undefined && <span className="lab-column-text">has "{c.text.slice(0, 20)}"</span>}
-            </label>
-          ))}
+          <div className="lab-column-list">
+            {upload.columns.map((c) => (
+              <label key={c.index} className="lab-column">
+                <input type="checkbox" checked={c.include} onChange={() => toggleColumn(c.index)} />
+                {c.name}
+                {c.text !== undefined && <span className="lab-column-text">has "{c.text.slice(0, 20)}"</span>}
+              </label>
+            ))}
+          </div>
           <p className="lab-columns-note">
             Columns that look like row numbers, ids, postcodes or phone numbers start unticked:
             they are labels, and clustering on them finds how the file was numbered.

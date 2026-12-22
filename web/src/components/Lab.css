@@ -33,8 +33,11 @@
 .lab-sub { font-size: 1.08rem; margin: 2rem 0 0.3rem; }
 .lab-sub-note { margin: 0; font-size: 0.84rem; color: var(--text-muted); max-width: 76ch; }
 
-.lab-columns { border: 1px solid var(--rule); border-radius: 10px; padding: 0.6rem 0.9rem 0.4rem; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.lab-columns { border: 1px solid var(--rule); border-radius: 10px; padding: 0.6rem 0.9rem 0.4rem; margin: 0 0 1rem; min-width: 0; }
+/* Scrolls, so a file with hundreds of columns does not push the progress and
+   the verdict off the screen. */
+.lab-column-list { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; max-height: 12rem; overflow-y: auto; padding: 2px; }
 .lab-columns legend { font-size: 0.8rem; color: var(--text-muted); padding: 0 0.3rem; }
 .lab-column { font-size: 0.84rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
 .lab-column-text { font-size: 0.74rem; color: var(--text-muted); overflow-wrap: anywhere; }
-.lab-columns-note { flex-basis: 100%; margin: 0.3rem 0 0; font-size: 0.76rem; color: var(--text-muted); }
+.lab-columns-note { margin: 0.5rem 0 0; font-size: 0.76rem; color: var(--text-muted); }
