@@ -19,9 +19,9 @@ export default function Signature({ label = "Kavya Aggarwal", note }) {
       <svg viewBox="0 0 100 60" className="sig-mark" role="img" aria-label="Infinity monogram">
         <defs>
           <linearGradient id="sig-gold" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="var(--gold-deep)" />
-            <stop offset="45%" stopColor="var(--foil-hot)" />
-            <stop offset="100%" stopColor="var(--gold-deep)" />
+            <stop offset="0%" stopColor="var(--accent)" />
+            <stop offset="45%" stopColor="var(--accent-bright)" />
+            <stop offset="100%" stopColor="var(--accent)" />
           </linearGradient>
         </defs>
         <path d={PATH} className="sig-path" stroke="url(#sig-gold)" />
