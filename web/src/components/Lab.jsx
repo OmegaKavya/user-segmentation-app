@@ -42,6 +42,12 @@ export default function Lab({ datasets }) {
   const ask = useCsvWorker();
   const [uploads] = useState(() => createUploads(ask));
 
+  // Only once the page has switched: a read can still be abandoned after it
+  // finishes, and the file on screen is needed until then.
+  useEffect(() => {
+    if (upload) uploads.adopt(upload.stored).catch(() => {});
+  }, [upload, uploads]);
+
   useEffect(() => {
     if (!upload) return undefined;
     const chosen = upload.columns.filter((c) => c.include);

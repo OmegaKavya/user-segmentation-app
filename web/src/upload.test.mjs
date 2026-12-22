@@ -31,7 +31,8 @@ test("a replaced file yields nothing, however and whenever its read ends", async
     assert.strictEqual(await reads.a, null, label);
     assert.deepStrictEqual((await reads.b).columns, ["b"], label);
     // Message n is answered with id n: "a" was stored as 1 and "b" as 2.
-    assert.deepStrictEqual(sent.filter((m) => m.keep).map((m) => m.keep), [2], label);
+    // Reading alone never drops the file already on screen.
+    assert.deepStrictEqual(sent.filter((m) => m.keep), [], label);
     assert.deepStrictEqual(sent.filter((m) => m.discard).map((m) => m.discard), outcome === "ok" ? [1] : [], label);
   }
 });
@@ -46,4 +47,16 @@ test("choosing something else abandons the read, and an error still wanted is th
   const wanted = uploads.read("b");
   waiting.get("b").fail();
   await assert.rejects(wanted, /b/);
+});
+
+test("the older file is dropped only when the page adopts the new one", async () => {
+  const { uploads, waiting, sent } = reader();
+  const read = uploads.read("a");
+  waiting.get("a").ok();
+  const { stored } = await read;
+  // Chosen away from between the read ending and the page switching.
+  uploads.cancel();
+  assert.deepStrictEqual(sent.filter((m) => m.keep), []);
+  await uploads.adopt(stored);
+  assert.deepStrictEqual(sent.filter((m) => m.keep), [{ keep: stored }]);
 });
