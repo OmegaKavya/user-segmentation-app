@@ -51,3 +51,15 @@ test("a file with another separator is named as the trouble", async () => {
     assert.match((await send({ id: 40, file: file(text) })).error, /not separated by commas/, separator);
   }
 });
+
+test("a file overtaken while it was loading is not parsed", async () => {
+  let release;
+  const slow = { text: () => new Promise((resolve) => { release = () => resolve('a,b\n"never closed'); }) };
+  const first = self.onmessage({ data: { id: 50, file: slow } });
+  await send({ id: 51, file: file("a,b\n1,2\n2,3") });
+  release();
+  await first;
+  // Parsing the slow file would have answered with its unclosed quote.
+  assert.deepStrictEqual(posted.at(-1), { id: 50, superseded: true });
+  await send({ id: 52, keep: 51 });
+});

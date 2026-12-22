@@ -7,6 +7,8 @@ import { samples } from "./sample.js";
 // Parsed files by the id of the request that read them. The page says which
 // one it shows, since a file read later is not always the one picked later.
 const files = new Map();
+// The last file asked for.
+let newest;
 
 self.onmessage = async ({ data: { id, file, chosen, stored, keep, discard } }) => {
   try {
@@ -17,7 +19,15 @@ self.onmessage = async ({ data: { id, file, chosen, stored, keep, discard } }) =
       return;
     }
     if (file) {
-      const parsed = parseCsv(await file.text());
+      newest = id;
+      const contents = await file.text();
+      // A later pick has arrived while this one was loading. Parsing it would
+      // hold one more large file in memory for nothing.
+      if (id !== newest) {
+        self.postMessage({ id, superseded: true });
+        return;
+      }
+      const parsed = parseCsv(contents);
       if (parsed.length < 2) throw new Error("That file has no data rows.");
       // Numeric columns only. Anything else would need an encoding decision,
       // and guessing one silently is how this project went wrong the first time.
