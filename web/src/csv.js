@@ -140,7 +140,32 @@ function withoutTrailingDigits(word) {
 }
 const isDigits = (word) => withoutTrailingDigits(word) === "";
 
-function looksLikeIdentifier(header) {
+// A number after a postcode or phone word can be a second field ("zip5",
+// "phone2", "zip_5") or part of a measure's name ("mobile_2019", "iPhone 12",
+// "pin_3"). A single digit after a postcode or phone word is read as the first;
+// anything else is decided by whether the values are long enough to be codes.
+const CODE_LENGTHS = new Map([["zip", 4], ["zipcode", 4], ["postcode", 4], ["postalcode", 4],
+  ["pincode", 4], ["pin", 5], ["phone", 7], ["phonenumber", 7], ["mobile", 7], ["telephone", 7]]);
+
+function isNumberedCode(raw, words, cells) {
+  const stems = words.slice();
+  let digits = 0;
+  while (stems.length && isDigits(stems.at(-1))) digits += stems.pop().length;
+  if (stems.length) {
+    const last = stems.pop(), stem = withoutTrailingDigits(last);
+    digits += last.length - stem.length;
+    stems.push(stem);
+  }
+  const word = [stems.slice(-2).join(""), stems.at(-1)].find((w) => CODE_LENGTHS.has(w));
+  if (!digits || !word) return false;
+  if (digits === 1 && word !== "pin" && !/iphone/i.test(raw)) return true;
+  return cells.every((cell) => {
+    const code = cell.trim().replace(/^\+/, "");
+    return isDigits(code) && code.length >= CODE_LENGTHS.get(word);
+  });
+}
+
+function looksLikeIdentifier(header, cells) {
   const raw = header.trim();
   // A blank header or pandas' "Unnamed: 0" (or "Unnamed: 0.1" once such a
   // file is read and written again) is an index written by to_csv().
@@ -153,16 +178,11 @@ function looksLikeIdentifier(header) {
   // A header of other punctuation only is a row number too.
   if (words.length === 0) return true;
   const last = words.at(-1);
-  // "zip5", "zip_4" and "phone2" are still postcodes and phone numbers. Digits
-  // are only set aside for these words: "NO2" is not a number column.
-  const stems = words.slice();
-  while (stems.length && isDigits(stems.at(-1))) stems.pop();
-  if (stems.length) stems.push(withoutTrailingDigits(stems.pop()));
   const countOf = words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of");
-  return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(stems.at(-1))
+  return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(last) || isNumberedCode(raw, words, cells)
     || (NUMBER_WORDS.has(last) && !ORDINAL_STEMS.has(words.at(-2)))
     || (LEADING_ID_WORDS.has(words[0]) && !MEASURE_WORDS.has(last) && !countOf)
-    || IDENTIFIER_WORDS.has(stems.slice(-2).join(""))
+    || IDENTIFIER_WORDS.has(words.slice(-2).join(""))
     || SERIAL_NUMBER.test(words.join(""));
 }
 
@@ -175,7 +195,7 @@ function looksLikeLabels(cells) {
 
 // All capitals "NO" is as likely nitric oxide as "number", so there the values
 // decide.
-const startsTicked = (name, filled) => (name.trim() === "NO" ? !looksLikeLabels(filled) : !looksLikeIdentifier(name));
+const startsTicked = (name, filled) => (name.trim() === "NO" ? !looksLikeLabels(filled) : !looksLikeIdentifier(name, filled));
 
 /**
  * The numeric columns of a parsed CSV, each marked with whether it should be

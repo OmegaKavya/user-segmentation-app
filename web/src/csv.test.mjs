@@ -165,11 +165,19 @@ test("other text among numbers leaves a column offered but unticked, naming the 
   assert.strictEqual(matrix(rows, cols).length, 59);
 });
 
-test("a postcode or phone column is still one with a number after its name", () => {
-  const header = ["zip5", "ZIP4", "zip_5", "zip_code_2", "Phone2", "mobile_1", "pincode6", "postcode_2011"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, false]));
-  const measures = ["NO2", "no2", "pm25", "PM10", "co2", "score_2", "visits_7", "sensor1"];
-  assert.deepStrictEqual(ticks(measures), measures.map((name) => [name, true]));
+test("a number after a postcode or phone word is judged by name and values together", () => {
+  const small = (i) => String((i * 7) % 23), zip = (i) => String(500001 + i), phone = (i) => String(9812300000 + i);
+  const cases = [
+    [small, false, ["zip5", "ZIP4", "zip_5", "zip_code_2", "Phone2", "mobile_1", "pincode6"]],
+    [zip, false, ["postcode_2011", "zip_10", "pin_3", "Pin 2"]],
+    [phone, false, ["mobile_2019", "iPhone 12", "iPhone 5", "phone_number_10"]],
+    [small, true, ["mobile_2019", "iPhone 12", "iPhone 5", "pin_3", "postcode_2011", "phone_10",
+      "NO2", "no2", "pm25", "PM10", "co2", "score_2", "visits_7", "sensor1"]],
+  ];
+  for (const [cell, expected, names] of cases) {
+    const got = numericColumns(table(names, cell)).map((c) => [c.name, c.include]);
+    assert.deepStrictEqual(got, names.map((name) => [name, expected]));
+  }
 });
 
 test("an all capitals NO is ticked only when its values repeat or have decimals", () => {
