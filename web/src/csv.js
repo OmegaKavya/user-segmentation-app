@@ -73,10 +73,15 @@ export function parseCsv(text) {
 // measurement a CSV column means.
 const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
 
+// Thousands as 1,234,567 or in Indian grouping as 12,34,567. The first group
+// never starts with 0, so the comma in "0,125" is not a thousands separator.
+const GROUPED = /^[+-]?[1-9](\d{0,2}(,\d{3})+|\d?(,\d\d)*,\d{3})(\.\d*)?(e[+-]?\d+)?$/i;
+
 /** A cell as a finite decimal number, allowing thousands separators, or NaN. */
 export function toNumber(cell) {
   if (cell === undefined) return NaN;
-  const plain = String(cell).trim().replace(/(\d),(?=\d{3}\b)/g, "$1");
+  const trimmed = String(cell).trim();
+  const plain = GROUPED.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
   if (!DECIMAL.test(plain)) return NaN;
   const value = Number(plain);
   return Number.isFinite(value) ? value : NaN;

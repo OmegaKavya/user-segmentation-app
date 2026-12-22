@@ -200,3 +200,13 @@ test("no header or cell makes the parsing patterns backtrack", () => {
     assert.ok(performance.now() - start < 500, `${text.slice(0, 12)}... (${text.length} characters)`);
   }
 });
+
+test("thousands separators are read in western and Indian grouping, and nowhere else", () => {
+  const cases = [
+    ["1,200", 1200], ["12,345,678", 12345678], ["-1,200.50", -1200.5], ["+45,000", 45000],
+    ["1,23,456", 123456], ["12,34,567", 1234567], ["1,00,00,000", 10000000], ["-2,50,000.75", -250000.75],
+    ["0,125", NaN], ["0,5", NaN], ["00,125", NaN], ["-0,125", NaN], ["1,5", NaN], ["12,34", NaN],
+    ["1234,567", NaN], ["1,2,345", NaN], ["123,45,678", NaN], ["1,,000", NaN], [",100", NaN], ["100,", NaN],
+  ];
+  for (const [cell, expected] of cases) assert.strictEqual(toNumber(cell), expected, cell);
+});
