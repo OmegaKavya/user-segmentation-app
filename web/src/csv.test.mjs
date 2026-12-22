@@ -124,12 +124,14 @@ test("a file just over the cap reads as over it, not as the cap itself", () => {
 
 test("NA, NaN, null, #N/A, None, n.a., ?, - and . are missing values like a blank, not text", () => {
   for (const marker of ["NA", "N/A", "NaN", "nan", "null", "NULL", "?", "-", " na ", "#N/A", "None", "n.a.",
-    "N.A.", "."]) {
+    "N.A.", ".", "missing", "Missing", "nil", "unknown", "Not Available", "not applicable", "<NA>", "<null>",
+    "\\N", "#VALUE!", "#DIV/0!", "#REF!", "#NUM!"]) {
     const rows = table(["a", "b"], (i, c) => (c === 1 && i === 5 ? marker : String(i - c * 10)));
     const cols = numericColumns(rows);
     assert.deepStrictEqual(cols.map((c) => c.name), ["a", "b"], marker);
     const m = matrix(rows, cols);
     assert.strictEqual(m.length, 59, marker);
+    assert.strictEqual(cols[1].include, true, marker);
     assert.ok(!m.some(([a]) => a === 5), marker);
   }
 });
@@ -152,9 +154,15 @@ test("a lone . is missing but .5 is a number", () => {
   assert.deepStrictEqual(matrix(rows, cols).map(([x]) => x), [0.1, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.1]);
 });
 
-test("text that is not a missing marker still hides a column", () => {
-  const rows = table(["a", "b"], (i, c) => (c === 1 && i === 5 ? "none of it" : String(i)));
-  assert.deepStrictEqual(numericColumns(rows).map((c) => c.name), ["a"]);
+test("other text among numbers leaves a column offered but unticked, naming the text", () => {
+  const rows = table(["a", "b", "label"], (i, c) => {
+    if (c === 2) return "red";
+    return c === 1 && i === 5 ? "none of it" : String(i);
+  });
+  const cols = numericColumns(rows);
+  assert.deepStrictEqual(cols.map(({ name, include, text }) => [name, include, text]),
+    [["a", true, undefined], ["b", false, "none of it"]]);
+  assert.strictEqual(matrix(rows, cols).length, 59);
 });
 
 test("a postcode or phone column is still one with a number after its name", () => {

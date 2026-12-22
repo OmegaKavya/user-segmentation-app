@@ -166,11 +166,14 @@ export default function Lab({ datasets }) {
             <label key={c.index} className="lab-column">
               <input type="checkbox" checked={c.include} onChange={() => toggleColumn(c.index)} />
               {c.name}
+              {c.text !== undefined && <span className="lab-column-text">has "{c.text.slice(0, 20)}"</span>}
             </label>
           ))}
           <p className="lab-columns-note">
             Columns that look like row numbers, ids, postcodes or phone numbers start unticked:
             they are labels, and clustering on them finds how the file was numbered.
+            {upload.columns.some((c) => c.text !== undefined)
+              && " So do columns with text among their numbers: tick one and the rows with text in it are left out."}
           </p>
         </fieldset>
       )}

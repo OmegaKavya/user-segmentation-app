@@ -82,11 +82,12 @@ export function toNumber(cell) {
   return Number.isFinite(value) ? value : NaN;
 }
 
-// What R (NA), pandas (NaN), databases (null), Excel (#N/A), Python (None)
-// and hand-kept sheets ("?", "-", ".", "n.a.") write for an empty cell. Read
-// as text, one of them in the sample hid the whole column. Matched whole, so
-// "-5" and ".5" are still numbers.
-const MISSING_MARKERS = new Set(["", "na", "n/a", "n.a.", "#n/a", "nan", "null", "none", "?", "-", "."]);
+// What R (NA), pandas (NaN, <NA>), databases (null, \N), Excel (#N/A and its
+// other errors), Python (None) and hand-kept sheets ("?", "-", "missing") write
+// for an empty cell. Matched whole, so "-5" and ".5" are still numbers.
+const MISSING_MARKERS = new Set(["", "na", "n/a", "n.a.", "#n/a", "nan", "null", "none", "?", "-", ".",
+  "<na>", "<null>", "\\n", "#value!", "#div/0!", "#ref!", "#num!", "nil", "missing", "unknown",
+  "not available", "not applicable"]);
 
 const isMissing = (cell) => cell === undefined || MISSING_MARKERS.has(String(cell).trim().toLowerCase());
 
@@ -150,22 +151,24 @@ const startsTicked = (name, filled) => (name.trim() === "NO" ? !countsUp(filled)
 
 /**
  * The numeric columns of a parsed CSV, each marked with whether it should be
- * included by default. Blank cells and markers such as NA are missing values,
- * so a column counts as numeric when every filled cell in the sample is a
- * number, provided at
- * least half the sample is filled; a mostly empty column would cost most of
- * the rows if ticked.
+ * included by default. Blank cells and markers such as NA are missing values.
+ * A column is offered when at least half the sample is numbers; a mostly empty
+ * one would cost most of the rows if ticked. No list of markers is complete, so
+ * a column with other text among its numbers is offered too, unticked, with
+ * that text, rather than disappearing.
  */
 export function numericColumns(rows) {
   const [header, ...body] = rows;
   const sample = body.slice(0, 40);
   return header.flatMap((name, index) => {
     const filled = sample.map((r) => r[index]).filter((cell) => !isMissing(cell));
-    const numeric = filled.length > 0 && filled.length * 2 >= sample.length
-      && filled.every((cell) => !Number.isNaN(toNumber(cell)));
-    return numeric
-      ? [{ name: name.trim() || `column ${index + 1}`, index, include: startsTicked(name, filled) }]
-      : [];
+    const text = filled.filter((cell) => Number.isNaN(toNumber(cell)));
+    const numbers = filled.length - text.length;
+    if (numbers === 0 || numbers * 2 < sample.length) return [];
+    const column = { name: name.trim() || `column ${index + 1}`, index };
+    return text.length
+      ? [{ ...column, include: false, text: text[0].trim() }]
+      : [{ ...column, include: startsTicked(name, filled) }];
   });
 }
 
