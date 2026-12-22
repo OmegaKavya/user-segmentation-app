@@ -181,3 +181,16 @@ test("an all capitals NO is a reading unless it counts the rows", () => {
     tick((i) => String(1001 + i)),
   ], [true, true, false, false]);
 });
+
+test("no header or cell makes the parsing patterns backtrack", () => {
+  const n = 50000;
+  const hostile = ["1".repeat(n) + "x", "a" + "1".repeat(n) + "x", "A".repeat(n), "A".repeat(n) + "1",
+    "a 1".repeat(n / 3) + "x", "# ".repeat(n / 2), "1,".repeat(n / 2) + "x", "1,000".repeat(n / 5) + "x",
+    " ".repeat(n) + "x", "unnamed: " + "1".repeat(n) + "x", "." + "1".repeat(n) + "x"];
+  for (const text of hostile) {
+    const start = performance.now();
+    numericColumns(table([text, "b"], (i) => String(i)));
+    toNumber(text);
+    assert.ok(performance.now() - start < 500, `${text.slice(0, 12)}... (${text.length} characters)`);
+  }
+});

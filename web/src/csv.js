@@ -71,7 +71,7 @@ export function parseCsv(text) {
 
 // Number() also accepts 0x1A, 0b101, 0o17 and Infinity, none of which is a
 // measurement a CSV column means.
-const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
 
 /** A cell as a finite decimal number, allowing thousands separators, or NaN. */
 export function toNumber(cell) {
@@ -117,6 +117,15 @@ const SERIAL_NUMBER = /^((s|sr|sl|serial|row|seq)(n|no|nr|num|number)|serial|seq
 // "Index" is as likely a score, so case matters for the bare word.
 const isRowIndex = (raw, words) => raw === "index" || raw === "idx" || /^row (index|idx)$/.test(words.join(" "));
 
+// Loops rather than patterns: a header is a stranger's text, and a pattern that
+// backtracks over a long run of digits or capitals hangs the CSV worker.
+function withoutTrailingDigits(word) {
+  let end = word.length;
+  while (end && word[end - 1] >= "0" && word[end - 1] <= "9") end -= 1;
+  return word.slice(0, end);
+}
+const isDigits = (word) => withoutTrailingDigits(word) === "";
+
 function looksLikeIdentifier(header) {
   const raw = header.trim();
   // A blank header or pandas' "Unnamed: 0" (or "Unnamed: 0.1" once such a
@@ -125,14 +134,16 @@ function looksLikeIdentifier(header) {
   // "#" reads as "no", so "Cust#" and "Item #" are numbers that label a row
   // and "# of visits" is a count, by the same rules as the words.
   const words = raw.replace(/#/g, " no ")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/([a-z\d])([A-Z])/g, "$1 $2")
     .toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
   // A header of other punctuation only is a row number too.
   if (words.length === 0) return true;
   const last = words.at(-1);
   // "zip5", "zip_4" and "phone2" are still postcodes and phone numbers. Digits
   // are only set aside for these words: "NO2" is not a number column.
-  const stems = words.join(" ").replace(/( ?\d+)+$/, "").split(" ");
+  const stems = words.slice();
+  while (stems.length && isDigits(stems.at(-1))) stems.pop();
+  if (stems.length) stems.push(withoutTrailingDigits(stems.pop()));
   const countOf = words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of");
   return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(stems.at(-1))
     || (NUMBER_WORDS.has(last) && !ORDINAL_STEMS.has(words.at(-2)))
