@@ -129,13 +129,24 @@ function looksLikeIdentifier(header) {
   // A header of other punctuation only is a row number too.
   if (words.length === 0) return true;
   const last = words.at(-1);
+  // "zip5", "zip_4" and "phone2" are still postcodes and phone numbers. Digits
+  // are only set aside for these words: "NO2" is not a number column.
+  const stems = words.join(" ").replace(/( ?\d+)+$/, "").split(" ");
   const countOf = words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of");
-  return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(last)
+  return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(stems.at(-1))
     || (NUMBER_WORDS.has(last) && !ORDINAL_STEMS.has(words.at(-2)))
     || (LEADING_ID_WORDS.has(words[0]) && !MEASURE_WORDS.has(last) && !countOf)
-    || IDENTIFIER_WORDS.has(words.slice(-2).join(""))
+    || IDENTIFIER_WORDS.has(stems.slice(-2).join(""))
     || SERIAL_NUMBER.test(words.join(""));
 }
+
+// Whether the values run 1, 2, 3 or the like, as row numbers do.
+const countsUp = (cells) => cells.map(toNumber)
+  .every((v, i, all) => Number.isInteger(v) && (i === 0 || v === all[i - 1] + 1));
+
+// All capitals "NO" is as likely nitric oxide as "number", so there the values
+// decide.
+const startsTicked = (name, filled) => (name.trim() === "NO" ? !countsUp(filled) : !looksLikeIdentifier(name));
 
 /**
  * The numeric columns of a parsed CSV, each marked with whether it should be
@@ -148,15 +159,14 @@ function looksLikeIdentifier(header) {
 export function numericColumns(rows) {
   const [header, ...body] = rows;
   const sample = body.slice(0, 40);
-  return header
-    .map((name, index) => ({
-      name: name.trim() || `column ${index + 1}`, index, include: !looksLikeIdentifier(name),
-    }))
-    .filter(({ index }) => {
-      const filled = sample.map((r) => r[index]).filter((cell) => !isMissing(cell));
-      return filled.length > 0 && filled.length * 2 >= sample.length
-        && filled.every((cell) => !Number.isNaN(toNumber(cell)));
-    });
+  return header.flatMap((name, index) => {
+    const filled = sample.map((r) => r[index]).filter((cell) => !isMissing(cell));
+    const numeric = filled.length > 0 && filled.length * 2 >= sample.length
+      && filled.every((cell) => !Number.isNaN(toNumber(cell)));
+    return numeric
+      ? [{ name: name.trim() || `column ${index + 1}`, index, include: startsTicked(name, filled) }]
+      : [];
+  });
 }
 
 /**

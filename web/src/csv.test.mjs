@@ -156,3 +156,20 @@ test("text that is not a missing marker still hides a column", () => {
   const rows = table(["a", "b"], (i, c) => (c === 1 && i === 5 ? "none of it" : String(i)));
   assert.deepStrictEqual(numericColumns(rows).map((c) => c.name), ["a"]);
 });
+
+test("a postcode or phone column is still one with a number after its name", () => {
+  const header = ["zip5", "ZIP4", "zip_5", "zip_code_2", "Phone2", "mobile_1", "pincode6", "postcode_2011"];
+  assert.deepStrictEqual(ticks(header), header.map((name) => [name, false]));
+  const measures = ["NO2", "no2", "pm25", "PM10", "co2", "score_2", "visits_7", "sensor1"];
+  assert.deepStrictEqual(ticks(measures), measures.map((name) => [name, true]));
+});
+
+test("an all capitals NO is a reading unless it counts the rows", () => {
+  const tick = (cell) => numericColumns(table(["NO", "x"], (i, c) => (c ? String(i) : cell(i))))[0].include;
+  assert.deepStrictEqual([
+    tick((i) => String((i * 7) % 23 + 0.4)),
+    tick((i) => String((i * 7) % 23)),
+    tick((i) => String(i + 1)),
+    tick((i) => String(1001 + i)),
+  ], [true, true, false, false]);
+});
