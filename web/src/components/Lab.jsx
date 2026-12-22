@@ -96,6 +96,12 @@ export default function Lab({ datasets }) {
         }
       });
     };
+    // A script that fails to load never posts, which would leave the page
+    // running for good.
+    worker.onerror = () => {
+      if (workerRef.current !== worker) return;
+      setState({ status: "failed", message: "The tests could not start. Reload the page and try again." });
+    };
     worker.postMessage({ X: data.X, prepared: data.prepared, ks: KS, repeats: REPEATS });
   }, [stop]);
 
