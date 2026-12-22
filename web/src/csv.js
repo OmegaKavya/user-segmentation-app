@@ -152,13 +152,16 @@ function looksLikeIdentifier(header) {
     || SERIAL_NUMBER.test(words.join(""));
 }
 
-// Whether the values run 1, 2, 3 or the like, as row numbers do.
-const countsUp = (cells) => cells.map(toNumber)
-  .every((v, i, all) => Number.isInteger(v) && (i === 0 || v === all[i - 1] + 1));
+// Whole numbers that never repeat label their rows, whatever their order or
+// gaps. Measurements repeat or carry decimals.
+function looksLikeLabels(cells) {
+  const values = cells.map(toNumber);
+  return values.every(Number.isInteger) && new Set(values).size === values.length;
+}
 
 // All capitals "NO" is as likely nitric oxide as "number", so there the values
 // decide.
-const startsTicked = (name, filled) => (name.trim() === "NO" ? !countsUp(filled) : !looksLikeIdentifier(name));
+const startsTicked = (name, filled) => (name.trim() === "NO" ? !looksLikeLabels(filled) : !looksLikeIdentifier(name));
 
 /**
  * The numeric columns of a parsed CSV, each marked with whether it should be

@@ -172,14 +172,20 @@ test("a postcode or phone column is still one with a number after its name", () 
   assert.deepStrictEqual(ticks(measures), measures.map((name) => [name, true]));
 });
 
-test("an all capitals NO is a reading unless it counts the rows", () => {
-  const tick = (cell) => numericColumns(table(["NO", "x"], (i, c) => (c ? String(i) : cell(i))))[0].include;
-  assert.deepStrictEqual([
-    tick((i) => String((i * 7) % 23 + 0.4)),
-    tick((i) => String((i * 7) % 23)),
-    tick((i) => String(i + 1)),
-    tick((i) => String(1001 + i)),
-  ], [true, true, false, false]);
+test("an all capitals NO is ticked only when its values repeat or have decimals", () => {
+  const cases = [
+    ["decimal readings", (i) => String((i * 7) % 23 + 0.4), true],
+    ["repeating whole readings", (i) => String((i * 7) % 23), true],
+    ["distinct decimals", (i) => String(i + 0.5), true],
+    ["row numbers", (i) => String(i + 1), false],
+    ["row numbers with a gap", (i) => String(i + (i > 5 ? 2 : 1)), false],
+    ["row numbers re-sorted", (i) => String((i * 7) % 60 + 1), false],
+    ["customer numbers", (i) => String((i * 7919) % 100000), false],
+  ];
+  for (const [label, cell, expected] of cases) {
+    const [column] = numericColumns(table(["NO", "x"], (i, c) => (c ? String(i) : cell(i))));
+    assert.strictEqual(column.include, expected, label);
+  }
 });
 
 test("no header or cell makes the parsing patterns backtrack", () => {
