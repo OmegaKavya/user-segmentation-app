@@ -32,8 +32,8 @@ export default function Verdict({ result }) {
         <p>
           At <b>k = {v.verdict.bestK}</b> the silhouette is{" "}
           <b>{v.verdict.bestSilhouette.toFixed(3)}</b>, against{" "}
-          {v.verdict.nullBestMean.toFixed(3)} for the best a shuffled copy
-          managed at any k. <b>p = {v.verdict.p.toFixed(3)}</b> over{" "}
+          {v.verdict.nullBestMean.toFixed(3)} for a shuffled copy's best k, on
+          average. <b>p = {v.verdict.p.toFixed(3)}</b> over{" "}
           {v.verdict.repeats} shuffles. The structure is in how the columns
           relate to each other, not in any one of them.
         </p>
@@ -41,8 +41,8 @@ export default function Verdict({ result }) {
         <p>
           The best any k manages is a silhouette of{" "}
           <b>{v.verdict.bestSilhouette.toFixed(3)}</b> at k = {v.verdict.bestK},
-          against {v.verdict.nullBestMean.toFixed(3)} for the best a shuffled
-          copy reached. <b>p = {v.verdict.p.toFixed(3)}</b> over{" "}
+          against {v.verdict.nullBestMean.toFixed(3)} for a shuffled copy's best
+          k, on average. <b>p = {v.verdict.p.toFixed(3)}</b> over{" "}
           {v.verdict.repeats} shuffles, which is no evidence at all. Destroy
           every relationship between the columns and k-means scores the same,
           so the partition it returns is a partition of a featureless cloud.
