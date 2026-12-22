@@ -24,6 +24,11 @@ self.onmessage = async ({ data: { id, file, chosen, stored, keep, discard } }) =
       const numeric = numericColumns(parsed);
       if (numeric.filter((c) => !c.refused).length < 2) {
         const left = numeric.filter((c) => c.refused).map((c) => `"${c.name}" ${c.refused}`);
+        // A header read as one cell, with another separator in it.
+        if (parsed[0].length === 1 && /[;\t|]/.test(parsed[0][0])) {
+          left.push("This file is not separated by commas; save it as comma separated.");
+          throw new Error(left.join(" "));
+        }
         throw new Error(["Needs at least two numeric columns.", ...left.slice(0, 3)].join(" Column "));
       }
       files.set(id, { rows: parsed, columns: numeric });

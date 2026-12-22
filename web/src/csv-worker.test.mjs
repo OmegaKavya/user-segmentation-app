@@ -44,3 +44,10 @@ test("the rows used are those of the file the page kept, whichever was read last
   assert.strictEqual(await prepare(22), 60);
   assert.match((await send({ id: 27, chosen: [0, 1], stored: 25 })).error, /no longer loaded/);
 });
+
+test("a file with another separator is named as the trouble", async () => {
+  for (const separator of [";", "\t", "|"]) {
+    const text = ["a", "b"].join(separator) + "\n" + ["1", "2"].join(separator);
+    assert.match((await send({ id: 40, file: file(text) })).error, /not separated by commas/, separator);
+  }
+});

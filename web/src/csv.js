@@ -80,7 +80,8 @@ const GROUPED = /^[+-]?[1-9](\d{0,2}(,\d{3})+|\d?(,\d\d)*,\d{3})(\.\d*)?(e[+-]?\
 /** A cell as a finite decimal number, allowing thousands separators, or NaN. */
 export function toNumber(cell) {
   if (cell === undefined) return NaN;
-  const trimmed = String(cell).trim();
+  // Spreadsheets and typesetting write a true minus sign as often as a hyphen.
+  const trimmed = String(cell).trim().replace(/^\u2212/, "-");
   const plain = GROUPED.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
   if (!DECIMAL.test(plain)) return NaN;
   const value = Number(plain);
@@ -95,6 +96,26 @@ function usesDecimalComma(cell) {
   const text = cell === undefined ? "" : cell.trim();
   return text.includes(",") && DECIMAL_COMMA.test(text) && !GROUPED.test(text);
 }
+
+// "1.234.567": dots group the thousands, so "1.200" beside it means 1200.
+const DOT_GROUPED = /^[+-]?\d{1,3}(\.\d{3}){2,}$/;
+const usesDotGrouping = (cell) => cell !== undefined && DOT_GROUPED.test(cell.trim());
+
+// A number with a currency sign, percent sign, accounting brackets, or spaces
+// or apostrophes between thousands. These are not read, only recognised, so
+// that such a column can say why it is left out.
+function isDecorated(cell) {
+  const text = cell.trim();
+  const inner = text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
+  const bare = inner.replace(/^(rs\.?|inr|usd|eur|gbp)|[$\u20ac\u00a3\u00a5\u20b9%'\u2019\s]/gi, "");
+  return bare !== text && !Number.isNaN(toNumber(bare));
+}
+
+// Ways of writing numbers that reading cell by cell would get wrong.
+const MISREAD = [
+  [usesDecimalComma, "uses decimal commas; save it with decimal points"],
+  [usesDotGrouping, "groups thousands with dots; save it as plain numbers"],
+];
 
 // What R (NA), pandas (NaN, <NA>), databases (null, \N), Excel (#N/A and its
 // other errors), Python (None) and hand-kept sheets ("?", "-", "missing") write
@@ -203,9 +224,10 @@ const startsTicked = (name, filled) => (name.trim() === "NO" ? !looksLikeLabels(
  * A column is offered when at least half the sample is numbers; a mostly empty
  * one would cost most of the rows if ticked. No list of markers is complete, so
  * a column with other text among its numbers is offered too, unticked, with
- * that text, rather than disappearing. A column written with decimal commas is
- * listed with the reason it is `refused`, since guessing at it would change
- * values; every row is checked, not only the sample.
+ * that text, rather than disappearing. A column written with decimal commas,
+ * dots for thousands or symbols is listed with the reason it is `refused`,
+ * since guessing at it would change values; for the first two every row is
+ * checked, not only the sample.
  */
 export function numericColumns(rows) {
   const [header, ...body] = rows;
@@ -215,11 +237,16 @@ export function numericColumns(rows) {
     const text = filled.filter((cell) => Number.isNaN(toNumber(cell)));
     const numbers = filled.length - text.length;
     const column = { name: name.trim() || `column ${index + 1}`, index };
-    const comma = numbers + text.filter(usesDecimalComma).length;
-    if (comma && comma * 2 >= sample.length && body.some((r) => usesDecimalComma(r[index]))) {
-      return [{ ...column, include: false, refused: "uses decimal commas; save it with decimal points" }];
+    const refuse = (refused) => [{ ...column, include: false, refused }];
+    const half = (count) => count > 0 && count * 2 >= sample.length;
+    for (const [misread, reason] of MISREAD) {
+      if (half(numbers + text.filter(misread).length) && body.some((r) => misread(r[index]))) return refuse(reason);
     }
-    if (numbers === 0 || numbers * 2 < sample.length) return [];
+    if (!half(numbers)) {
+      return half(numbers + text.filter(isDecorated).length)
+        ? refuse("has symbols or spaces in its numbers; save it as plain numbers")
+        : [];
+    }
     return text.length
       ? [{ ...column, include: false, text: text[0].trim() }]
       : [{ ...column, include: startsTicked(name, filled) }];

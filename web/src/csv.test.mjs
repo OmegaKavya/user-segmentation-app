@@ -198,12 +198,14 @@ test("an all capitals NO is ticked only when its values repeat or have decimals"
 
 test("no header or cell makes the parsing patterns backtrack", () => {
   const n = 50000;
-  const hostile = ["1".repeat(n) + "x", "a" + "1".repeat(n) + "x", "A".repeat(n), "A".repeat(n) + "1",
+  const hostile = ["1".repeat(n) + ",x", "1.000".repeat(n / 5) + "x", "1.000".repeat(n / 5) + ",x",
+    "$".repeat(n) + "x", "(".repeat(n), "1".repeat(n) + "x", "a" + "1".repeat(n) + "x", "A".repeat(n), "A".repeat(n) + "1",
     "a 1".repeat(n / 3) + "x", "# ".repeat(n / 2), "1,".repeat(n / 2) + "x", "1,000".repeat(n / 5) + "x",
     " ".repeat(n) + "x", "unnamed: " + "1".repeat(n) + "x", "." + "1".repeat(n) + "x"];
   for (const text of hostile) {
     const start = performance.now();
     numericColumns(table([text, "b"], (i) => String(i)));
+    numericColumns([["a", "b"], ["1", text], ["2", "3"]]);
     toNumber(text);
     assert.ok(performance.now() - start < 500, `${text.slice(0, 12)}... (${text.length} characters)`);
   }
@@ -237,4 +239,24 @@ test("a column written with decimal commas is refused with the reason, not misre
     const [, column] = numericColumns(table(["a", "b"], (i, c) => (c ? cell : String(i))));
     assert.strictEqual(column.refused, undefined, cell);
   }
+});
+
+test("common ways of writing numbers are read, or the column says why not", () => {
+  assert.strictEqual(toNumber("\u22125.5"), -5.5);
+  assert.strictEqual(toNumber("\u22121,200"), -1200);
+  const second = (cell) => numericColumns(table(["a", "b"], (i, c) => (c ? cell(i) : String(i))))[1];
+  const symbols = /symbols or spaces/, dots = /dots/;
+  const refused = [
+    [symbols, ["45%", "12.5 %", "$1,200", "\u20b91,23,456", "Rs. 450", "INR 450", "\u20ac12", "(1,200)",
+      "-$5", "1 200", "1\u00a0200", "1'200"]],
+    [dots, ["1.234.567", "12.345.678"]],
+  ];
+  for (const [reason, cells] of refused) {
+    for (const cell of cells) assert.match(second(() => cell)?.refused ?? "", reason, cell);
+  }
+  // One such cell among dot grouped thousands, far below the sampled rows.
+  assert.match(second((i) => (i === 50 ? "1.234.567" : "1.200")).refused, dots);
+  // Among mostly plain numbers a decorated cell is just other text.
+  assert.deepStrictEqual(second((i) => (i === 3 ? "45%" : String(i))), { name: "b", index: 1, include: false, text: "45%" });
+  for (const cell of ["red", "2024-01-05", "12:30", "A12", "(none)"]) assert.strictEqual(second(() => cell), undefined, cell);
 });
