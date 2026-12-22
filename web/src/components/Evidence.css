@@ -2,13 +2,13 @@
 
 .ev {
   border: 1px solid var(--rule-soft); border-left-width: 3px;
-  border-radius: 8px; padding: 1rem 1.1rem; background: rgba(0, 0, 0, 0.1);
+  border-radius: 8px; padding: 1rem 1.1rem; background: var(--inset);
 }
 
 .ev.yes { border-left-color: var(--yes); }
 .ev.no { border-left-color: var(--no); }
 .ev.mid { border-left-color: var(--text-muted); }
-.ev.pending { border-left-color: var(--rule); opacity: 0.6; }
+.ev.pending { border-left-color: var(--rule); }
 
 .ev h3 { font-size: 1.02rem; margin-bottom: 0.4rem; }
 .ev-what { margin: 0 0 0.7rem; font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; }
@@ -29,7 +29,7 @@
 
 .synth {
   margin-top: 1.2rem; padding: 1.1rem 1.2rem; border-radius: 8px;
-  border: 1px solid var(--rule); background: rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--rule); background: var(--inset-strong);
 }
 
 .synth-line { margin: 0.3rem 0 0.9rem; font-family: var(--display); font-size: 1.12rem; color: var(--text); }

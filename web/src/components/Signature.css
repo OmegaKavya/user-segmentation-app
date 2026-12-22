@@ -35,7 +35,7 @@
   font-size: 0.72rem;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 
 /* A mark that never finishes drawing is just a blank space. */
