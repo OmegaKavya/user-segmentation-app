@@ -23,10 +23,10 @@ const rows = Array.from({ length: 60 }, (_, i) => [i % 3 + rng(), rng(), rng()])
 const data = { P: rows, S: rows };
 const jobs = [2, 3, 4].flatMap((k) => [["observed", { k }], ["gap", { k }], ["null", { ks: [2, 3], r: k }]]);
 
-async function withWorkers(body) {
+async function withWorkers(body, Fake = SlowWorker) {
   const saved = globalThis.Worker;
   const cores = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  globalThis.Worker = SlowWorker;
+  globalThis.Worker = Fake;
   Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 8 }, configurable: true });
   try {
     await body();
@@ -95,4 +95,33 @@ test("on a single thread, progress goes out between tasks rather than at the end
   running = false;
   // The permutation stage alone posts a count of 0 and one for each of 6 tasks.
   for (const count of [2, 3, 4, 5, 6]) assert.ok(seen.has(count), `${count} progress messages: ${[...seen]}`);
+});
+
+// Each way a nested worker can let the run down, after some have answered.
+const broken = {
+  "cannot be constructed": class { constructor() { throw new Error("SecurityError"); } },
+  "cannot be given the data": class extends SlowWorker { postMessage() { throw new Error("DataCloneError"); } },
+  "fails to load": class extends SlowWorker {
+    postMessage(message) { if (!message.data) setTimeout(() => this.onerror({ preventDefault() {} }), 1); }
+  },
+  "dies part way through": class extends SlowWorker {
+    postMessage(message) {
+      this.sent = (this.sent ?? 0) + 1;
+      if (this.sent > 2) setTimeout(() => this.onerror({}), 1);
+      else super.postMessage(message);
+    }
+  },
+};
+
+test("when workers fail, the unfinished tasks run on the thread that asked", async () => {
+  const alone = createTasks(data);
+  const expected = jobs.map(([name, args]) => alone[name](args));
+  for (const [label, Fake] of Object.entries(broken)) {
+    await withWorkers(async () => {
+      const pool = createPool(data);
+      assert.deepStrictEqual(await Promise.all(jobs.map(([n, a]) => pool.run(n, a))), expected, label);
+      assert.deepStrictEqual(await pool.run(...jobs[0]), expected[0], label);
+      pool.close();
+    }, Fake);
+  }
 });

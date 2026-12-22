@@ -30,19 +30,38 @@ export function createPool(data) {
   const size = poolSize(globalThis.navigator);
   if (typeof Worker === "undefined" || size < 2) return inline(data);
 
-  const queue = [];
-  const workers = Array.from({ length: size }, () => {
-    const worker = new Worker(new URL("./task-worker.js", import.meta.url), { type: "module" });
-    worker.postMessage({ data });
-    return worker;
-  });
-  const idle = workers.slice();
-  let failure = null;
+  const workers = [];
+  const stopAll = () => workers.forEach((worker) => worker.terminate());
+  try {
+    for (let i = 0; i < size; i += 1) {
+      const worker = new Worker(new URL("./task-worker.js", import.meta.url), { type: "module" });
+      workers.push(worker);
+      worker.postMessage({ data });
+    }
+  } catch {
+    stopAll();
+    return inline(data);
+  }
 
+  const queue = [];
+  const idle = workers.slice();
+  let failure = null, fallback = null;
+
+  // A task that throws would throw anywhere, so it fails the run.
   const fail = (message) => {
     failure = new Error(message);
     for (const job of queue.splice(0)) job.reject(failure);
     for (const worker of workers) { worker.job?.reject(failure); worker.job = null; }
+  };
+  // A worker that cannot load or dies says nothing about the tasks: the ones
+  // not finished run here instead. A tab left open across a deploy gets this,
+  // its old script address now answering with the page.
+  const retreat = () => {
+    if (fallback || failure) return;
+    fallback = inline(data);
+    stopAll();
+    const unfinished = [...workers.map((worker) => worker.job).filter(Boolean), ...queue.splice(0)];
+    for (const job of unfinished) fallback.run(job.name, job.args).then(job.resolve, job.reject);
   };
   const next = () => {
     while (idle.length && queue.length) {
@@ -54,6 +73,8 @@ export function createPool(data) {
   for (const worker of workers) {
     worker.onmessage = ({ data: message }) => {
       const { job } = worker;
+      // Already handed to the fallback.
+      if (fallback) return;
       // Left on the worker until then, so that a failure rejects it as well.
       if (message.error) { fail(message.error); return; }
       worker.job = null;
@@ -61,17 +82,22 @@ export function createPool(data) {
       job?.resolve(message.result);
       next();
     };
-    worker.onerror = (event) => fail(event.message || "A calculation worker failed to start.");
+    worker.onerror = (event) => {
+      // Otherwise the error also reaches the page as a failure of this worker.
+      event.preventDefault?.();
+      retreat();
+    };
   }
 
   return {
     run(name, args) {
+      if (fallback) return fallback.run(name, args);
       if (failure) return Promise.reject(failure);
       return new Promise((resolve, reject) => {
         queue.push({ name, args, resolve, reject });
         next();
       });
     },
-    close: () => workers.forEach((worker) => worker.terminate()),
+    close: stopAll,
   };
 }
