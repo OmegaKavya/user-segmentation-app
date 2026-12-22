@@ -161,6 +161,9 @@ const values = {
   zipsAsFloats: (i) => `${500001 + i}.0`,
   phones: (i) => String(9812300000 + i),
   phonesWithPlaceholder: (i) => (i === 3 ? "0" : String(9812300000 + i)),
+  // Leading zeros, which reading them as numbers would drop.
+  zipsWithZeros: (i) => String(601 + i).padStart(5, "0"),
+  phonesOftenZero: (i) => (i % 5 ? String(9812300000 + i) : "0"),
   gappedNumbers: (i) => String(i + (i > 5 ? 2 : 1)),
   shuffledNumbers: (i) => String((i * 7) % 60 + 1),
   customerNumbers: (i) => String((i * 7919) % 100000),
@@ -182,6 +185,9 @@ const POLICY = [
   ["off", names("zip5 | postcode_2011"), "zipsAsFloats"],
   ["off", names("phone2 | Phone2 | mobile_1 | phone_10 | phone_number_10"), "phones"],
   ["off", names("phone_10 | mobile_2"), "phonesWithPlaceholder"],
+  ["off", names("zip5 | zip_code_2"), "zipsWithZeros"],
+  ["off", names("phone2 | mobile_2"), "phonesOftenZero"],
+  ["on", names("phone_10 | pin_3"), () => "0"],
   ["on", names("mobile_2019 | iPhone 12 | iPhone 5 | pin_3 | postcode_2011 | phone_10 | zip_10"), "counts"],
   // All capitals NO.
   ["on", ["NO"], "decimals"],
@@ -213,6 +219,7 @@ const POLICY = [
   ["refused", ["price"], () => "1.234.567"],
   ["refused", ["price"], () => "\u22121.234.567"],
   ["refused", ["price"], (i) => (i === 50 ? "1.234.567" : "1.200")],
+  ["refused", ["price"], (i) => (i % 50 === 45 ? "1.250,50" : i % 2 ? "1.200" : "850"), 1000],
   // A stray one among plain numbers only costs its own row.
   ["on", ["price"], (i) => (i === 5000 ? "3,5" : String(i % 90)), 10000],
   ["on", ["price"], (i) => (i === 5000 ? "1.234.567" : String(i % 90 + 0.5)), 10000],

@@ -134,6 +134,12 @@ const MISREAD = [
     twin: /^[+-]?[1-9]\d{0,2},\d{3}$/,
   },
   {
+    // "1.234,56" also says that the dot in "1.200" groups thousands.
+    reason: "uses decimal commas; save it with decimal points",
+    unreadable: (text) => text.includes(".") && text.includes(",") && DECIMAL_COMMA.test(text),
+    twin: /^[+-]?[1-9]\d{0,2}\.\d{3}$/,
+  },
+  {
     reason: "groups thousands with dots; save it as plain numbers",
     unreadable: (text) => DOT_GROUPED.test(text),
     twin: /^[+-]?[1-9]\d{0,2}\.\d{3}$/,
@@ -217,16 +223,18 @@ const LABEL_NAMES = [
     && !words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of"),
 ];
 
-// A numbered postcode or phone name is a label when its values are codes. One
-// written as "500001.0", or a stray placeholder, does not change that.
+// A numbered postcode or phone name is a label when its values are codes. Their
+// length is counted as written, since "00601" is a code of five digits, less
+// the ".0" some exports add. Zeros stand for no code at all.
 function holdsCodes({ endings, numbered }, cells) {
   const length = CODE_LENGTHS.get(endings.find((word) => CODE_LENGTHS.has(word)));
   if (!numbered || !length) return false;
-  const codes = cells.filter((cell) => {
-    const value = toNumber(cell);
-    return Number.isInteger(value) && value >= 0 && String(value).length >= length;
+  const given = cells.filter((cell) => toNumber(cell) !== 0);
+  const codes = given.filter((cell) => {
+    const digits = clean(cell).replace(/^\+/, "").replace(/\.0*$/, "");
+    return isDigits(digits) && digits.length >= length;
   });
-  return codes.length >= cells.length * CODE_SHARE;
+  return codes.length > 0 && codes.length >= given.length * CODE_SHARE;
 }
 
 // All capitals "NO" is as likely nitric oxide as "number", so there the values
