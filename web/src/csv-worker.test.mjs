@@ -20,7 +20,7 @@ test("the upload is prepared in the worker, and a rejected file keeps the previo
 
   const { kept, skipped, prepared } = await send({ id: 3, chosen: [0, 1], stored: 1 });
   assert.deepStrictEqual([kept, skipped, prepared.total], [2499, 1, 2499]);
-  assert.deepStrictEqual([prepared.P.length, prepared.S.length], [2000, 500]);
+  assert.deepStrictEqual([prepared.P.length, prepared.G.length, prepared.S.length], [2000, 1000, 500]);
 });
 
 test("a file left with too few columns says which were refused and why", async () => {

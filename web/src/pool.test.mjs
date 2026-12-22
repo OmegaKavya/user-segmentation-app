@@ -20,7 +20,7 @@ class SlowWorker {
 
 const rng = mulberry32(3);
 const rows = Array.from({ length: 60 }, (_, i) => [i % 3 + rng(), rng(), rng()]);
-const data = { P: rows, S: rows };
+const data = { P: rows, G: rows, S: rows };
 const jobs = [2, 3, 4].flatMap((k) => [["observed", { k }], ["gap", { k }], ["null", { ks: [2, 3], r: k }]]);
 
 async function withWorkers(body, Fake = SlowWorker) {

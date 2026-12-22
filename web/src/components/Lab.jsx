@@ -14,10 +14,12 @@ const REPEATS = 30;
 const PERMUTATION_DIFFERENCE = "On three generated sets of 10,000 rows, the sample chose the same k and "
   + "gave the same answer as all rows, with the best silhouette within 0.012. The p value matched "
   + "on the two sets with groups, and was 0.97 against 0.74 on noise.";
-const EVIDENCE_DIFFERENCE = "Against all rows, on five datasets of 900 to 10,000 rows, the best stability "
-  + "score moved by at most 0.07 and each algorithm's best silhouette by at most 0.03. But on one "
-  + "set of 10,000 rows in three groups, the sample made the gap statistic choose k = 2 instead of "
-  + "3, and k-means peaked at 2 instead of 3. On the two sets without clear groups the peak k moved as well.";
+// The 22 set figure is from scripts/compare_gap.py.
+const EVIDENCE_DIFFERENCE = "Against all rows, on five datasets of 900 to 10,000 rows, the gap statistic "
+  + "chose the same k, the best stability score moved by at most 0.07 and each algorithm's best silhouette "
+  + "by at most 0.03. But on one set of 10,000 rows in three groups k-means peaked at 2 instead of 3, and "
+  + "on the two sets without clear groups the peak k moved as well. Over 22 generated sets of 10,000 rows, "
+  + "the gap statistic chose the same k as all rows in 17.";
 
 const STAGE_LABEL = {
   permutation: "the permutation test",
@@ -228,7 +230,7 @@ export default function Lab({ datasets }) {
             The test above compares against a null with no structure. These ask
             different questions, so agreement between them means more than any
             one of them alone.
-            {state.sampled?.evidence && ` Computed on a ${state.sampled.evidence} point sample to keep the run short, and a sample can answer differently. ${EVIDENCE_DIFFERENCE}`}
+            {state.sampled?.evidence && ` To keep the run short these use a sample of ${state.sampled.evidence} points, and the gap statistic ${state.sampled.gap ? `one of ${state.sampled.gap}` : "every row"}. A sample can answer differently. ${EVIDENCE_DIFFERENCE}`}
           </p>
           <div className="evidence-grid">
             <Gap gap={state.gap} />

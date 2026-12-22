@@ -1,7 +1,7 @@
 """How far do the sampled tests differ from the same tests on every row?
 
-Above 2,000 rows the permutation test runs on a sample, and above 500 the other
-three do. This prints both answers for the two bundled datasets and for three
+Above 2,000 rows the permutation test runs on a sample, above 1,000 the gap
+statistic does, and above 500 the other two do. This prints both answers for the two bundled datasets and for three
 generated sets of 10,000 rows. The figures the page quotes come from here.
 Takes several minutes; needs numpy, scikit-learn and node:
 

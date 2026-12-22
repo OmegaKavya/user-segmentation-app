@@ -83,11 +83,13 @@ shortcut drops only work whose result would be discarded.
 ## Reading an upload
 
 Numbers may carry thousands separators in western (1,234,567) or Indian
-(12,34,567) grouping. A column written with decimal commas, with dots for
-thousands, or with currency, percent or other symbols is listed with the reason
-it is left out, because reading it cell by cell would change its values or hide
-it. Columns that look like labels (row numbers, ids, postcodes, phone numbers)
-and columns with other text among their numbers start unticked. The rules are
+(12,34,567) grouping. A column with decimal commas or dots for thousands is
+listed with the reason it is left out when at least one cell in twenty is
+written that way, or any other cell could be read either way, because reading
+it cell by cell would change its values; below that the odd row is dropped and
+counted. A column of currency, percent or other symbols is listed with its
+reason too, rather than hidden. Columns that look like labels (row numbers,
+ids, postcodes, phone numbers) and columns with other text among their numbers start unticked. The rules are
 in `web/src/csv.js`, with cases for each in `web/src/csv.test.mjs`.
 
 A file picked while another is still being read replaces it, and the CSV worker
@@ -141,18 +143,22 @@ so a dataset with genuinely non-convex structure, rings or spirals, could fail
 every test here and still contain groups. The honest statement remains "these
 methods found nothing beyond chance", not "this data has no structure".
 
-The other three tests run on a 500 point subsample when the data is larger,
-since Ward linkage is quadratic and the rest repeat many times over. The
-permutation test is linear in the rows but clusters them 217 times, so above
-2,000 rows it runs on a seeded sample of 2,000 (the 500 are drawn from within
-it). Both built-in datasets are under 2,000 rows, so their permutation test
-uses every row.
+The other three tests take smaller samples of the same shuffle. The gap
+statistic runs on 1,000 rows: it is linear in them, and its choice of k moves
+most with sampling. The algorithms and stability tests run on 500, since Ward
+linkage is quadratic and both repeat many times over. The permutation test is
+linear in the rows but clusters them 217 times, so above 2,000 rows it runs on a
+seeded sample of 2,000. Each smaller sample is drawn from within the larger.
+Neither built-in dataset has more than 1,000 rows, so their permutation test and
+gap statistic use every row.
 
-A sample can answer differently, and the page says how far it did in
-`scripts/compare_sampled.py`: the permutation test agreed in all three sets
-large enough to be sampled, the best stability score moved by up to 0.07 and
-each algorithm's best silhouette by up to 0.03 over five datasets, and on one
-of them the gap statistic chose k = 2 on the sample against 3 on all rows.
+A sample can answer differently, and the page says how far it did. In
+`scripts/compare_sampled.py` the permutation test agreed in all three sets
+large enough to be sampled. Over five datasets the gap statistic chose the same
+k, the best stability score moved by up to 0.07 and each algorithm's best
+silhouette by up to 0.03, but on one of them k-means peaked at a different k.
+`scripts/compare_gap.py` puts the gap statistic to 22 generated sets, where its
+sample chose the same k as all rows in 17.
 
 ## Verification
 
@@ -168,4 +174,4 @@ distributions. Cluster sizes and the chosen k must be identical.
 | Script | Numbers compared | Worst relative difference |
 | --- | ---: | ---: |
 | `verify_cluster.mjs`, permutation test | 93 | 1.5e-15 |
-| `verify_methods.mjs`, gap, stability, three algorithms | 170 | 2.8e-14 |
+| `verify_methods.mjs`, gap, stability, three algorithms | 170 | 1.1e-13 |

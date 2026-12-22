@@ -18,10 +18,10 @@ self.onmessage = async (event) => {
   let pool;
   try {
     // An upload arrives already sampled; the built-in datasets arrive whole.
-    const { P, S, total } = prepared ?? samples(X);
+    const { P, G, S, total } = prepared ?? samples(X);
     const size = (sample) => (sample.length < total ? sample.length : null);
-    const sampled = { permutation: size(P), evidence: size(S) };
-    pool = createPool({ P, S });
+    const sampled = { permutation: size(P), gap: size(G), evidence: size(S) };
+    pool = createPool({ P, G, S });
 
     const stage = async (name, jobs) => {
       let done = 0;

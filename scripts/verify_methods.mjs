@@ -19,7 +19,7 @@ const check = (label, got, want, tol = 1e-9) => {
 for (const [name, d] of Object.entries(fx)) {
   const ks = d.ks;
 
-  const gap = gapStatistic(d.X, ks, 42, d.gapDraws);
+  const gap = gapStatistic(d.gapX, ks, 42, d.gapDraws);
   gap.perK.forEach((r, i) => {
     check(`${name} gap k=${r.k}`, r.gap, d.gap.perK[i].gap);
     check(`${name} gap s k=${r.k}`, r.s, d.gap.perK[i].s);

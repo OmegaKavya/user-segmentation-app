@@ -26,7 +26,7 @@ const clusteredRows = (n) => {
 
 test("a large upload is sampled before the permutation test, and the page is told first", async () => {
   const messages = await run(clusteredRows(2500));
-  assert.deepStrictEqual(messages[0], { type: "stage", stage: "permutation", sampled: { permutation: 2000, evidence: 500 } });
+  assert.deepStrictEqual(messages[0], { type: "stage", stage: "permutation", sampled: { permutation: 2000, gap: 1000, evidence: 500 } });
   const { result } = messages.find((m) => m.type === "permutation");
   for (const row of result.perK) assert.strictEqual(row.sizes.reduce((a, b) => a + b, 0), 2000, `k=${row.k}`);
 });

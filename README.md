@@ -88,7 +88,8 @@ The whole assessment is arithmetic, so it runs client side in Web Workers,
 with nothing leaving the browser: 30 shuffles at each of 7 values of k, then
 the other three tests, with a progress bar. You can upload your own CSV, up to
 20 MB, and it is never transmitted anywhere. A file with 1,000 columns near that
-limit took 36 to 46 seconds in Chromium on an 8 GB laptop.
+limit took about 32 seconds in Chromium on an 8 GB laptop, and about 52 with
+the two workers a phone gets (same laptop, not a phone).
 
 `analysis/validity.py` and `analysis/methods.py` are the reference
 implementations; `web/src/cluster.js` and `web/src/methods.js` are the ports.
@@ -96,7 +97,7 @@ They share one small deterministic generator, so they draw the same random
 numbers. `python scripts/verify_parity.py` runs the Python reference on both
 bundled datasets with the page's own settings and on one wider
 generated one, and compares 263 numbers with the
-JavaScript; the worst relative difference is 2.8e-14, which is floating point
+JavaScript; the worst relative difference is 1.1e-13, which is floating point
 rounding.
 
 That discipline caught a real difference: the Python gap statistic filled its
@@ -106,15 +107,17 @@ fine and the two would have disagreed forever.
 
 ## Large uploads are sampled
 
-Above 2,000 rows the permutation test runs on a seeded sample of 2,000, and
-above 500 the other three tests run on 500, which includes both bundled
-datasets. A sample can answer differently, and
-`scripts/compare_sampled.py` measures how far. On three generated sets of
-10,000 rows the permutation test chose the same k and reached the same answer
-on the sample as on all rows. The other tests, compared on those and on the two
-bundled datasets, moved more: on the set with three clear groups the gap
-statistic chose k = 2 on the sample and k = 3 on all rows. The page says this
-next to the sampled results.
+Above 2,000 rows the permutation test runs on a seeded sample of 2,000. The gap
+statistic runs on 1,000 rows above that size, and the algorithms and stability
+tests on 500 above that, which includes both bundled datasets. A sample can
+answer differently, and `scripts/compare_sampled.py` measures how far. On three
+generated sets of 10,000 rows the permutation test chose the same k and reached
+the same answer on the sample as on all rows. The other tests, compared on
+those and on the two bundled datasets, chose the same gap k every time, but on
+the set with three clear groups k-means peaked at 2 on the sample and 3 on all
+rows. Five sets are few for a choice as sensitive as the gap statistic's:
+`scripts/compare_gap.py` runs it over 22 and finds the same k in 17. The page
+says this next to the sampled results.
 
 ## Running it
 
@@ -124,6 +127,7 @@ pip install -r requirements.txt
 python scripts/bake_datasets.py      # prepare the bundled datasets
 python scripts/verify_parity.py      # JS against the Python reference
 python scripts/compare_sampled.py    # sampled tests against the same on all rows
+python scripts/compare_gap.py        # the gap statistic's k over 22 generated sets
 
 cd web && npm install && npm test && npm run dev
 ```

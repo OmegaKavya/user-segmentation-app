@@ -1,9 +1,11 @@
 import { mulberry32 } from "./cluster.js";
 
-// The permutation test is linear in the rows but clusters them 217 times, and
-// the other three tests are quadratic in them. These limits keep both built-in
-// datasets whole for the permutation test.
+// The permutation test is linear in the rows but clusters them 217 times. The
+// gap statistic is linear too, with fewer clusterings, and its choice of k is
+// the most sensitive to sampling. Algorithms and stability are quadratic. These
+// limits keep both built-in datasets whole for the first two.
 export const PERMUTATION_LIMIT = 2000;
+export const GAP_LIMIT = 1000;
 export const HEAVY_LIMIT = 500;
 
 function subsample(X, limit, seed = 42) {
@@ -18,7 +20,12 @@ function subsample(X, limit, seed = 42) {
 }
 
 /** The rows each group of tests runs on. Same seed and shuffle, so every row
- * in the smaller sample is in the larger. */
+ * in a smaller sample is in the larger ones. */
 export function samples(X) {
-  return { P: subsample(X, PERMUTATION_LIMIT), S: subsample(X, HEAVY_LIMIT), total: X.length };
+  return {
+    P: subsample(X, PERMUTATION_LIMIT),
+    G: subsample(X, GAP_LIMIT),
+    S: subsample(X, HEAVY_LIMIT),
+    total: X.length,
+  };
 }

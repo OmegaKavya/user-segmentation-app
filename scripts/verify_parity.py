@@ -27,6 +27,7 @@ REPEATS = 30
 GAP_DRAWS = 10
 STABILITY_DRAWS = 6
 HEAVY_LIMIT = 500
+GAP_LIMIT = 1000
 
 
 def subsample(X, limit, seed=42):
@@ -56,12 +57,14 @@ def main():
         print(f"reference: {name}, {len(X)} rows", flush=True)
         cluster[name] = {"X": data["X"], "expected": assess(X, ks=KS, repeats=REPEATS)}
         S = subsample(X, HEAVY_LIMIT)
+        G = subsample(X, GAP_LIMIT)
         methods[name] = {
             "X": S.tolist(),
+            "gapX": G.tolist(),
             "ks": KS,
             "gapDraws": GAP_DRAWS,
             "stabilityDraws": STABILITY_DRAWS,
-            "gap": gap_statistic(S, KS, 42, draws=GAP_DRAWS),
+            "gap": gap_statistic(G, KS, 42, draws=GAP_DRAWS),
             "stability": {a: stability(S, KS, 42, a, draws=STABILITY_DRAWS)
                           for a in ("kmeans", "gmm", "ward")},
             "byAlgorithm": by_algorithm(S, KS, 42),
