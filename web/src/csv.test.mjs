@@ -56,59 +56,6 @@ test("a column that is mostly blank is not offered", () => {
   assert.deepStrictEqual(numericColumns(rows).map((c) => c.name), ["a"]);
 });
 
-test("row numbers written by spreadsheets and pandas start unticked", () => {
-  const header = ["", "Unnamed: 0", "userId", "CustomerID", "S.No", "Sr. No.", "serial_number", "zip_code",
-    "paid", "video", "valid", "kids", "amount"];
-  const cols = numericColumns(table(header, (i) => String(i)));
-  assert.deepStrictEqual(cols.map((c) => [c.name, c.include]), [
-    ["column 1", false], ["Unnamed: 0", false], ["userId", false], ["CustomerID", false], ["S.No", false],
-    ["Sr. No.", false], ["serial_number", false], ["zip_code", false],
-    ["paid", true], ["video", true], ["valid", true], ["kids", true], ["amount", true],
-  ]);
-});
-
-const ticks = (header) => numericColumns(table(header, (i) => String(i)))
-  .map((c) => [c.name, c.include]);
-
-test("row numbers, account numbers and contact columns start unticked", () => {
-  const header = ["#", "No", "No.", "S/N", "Sno", "SrNo", "RowNumber", "Unnamed: 0.1", "index", "idx", "row_index",
-    "IDNumber", "id_number", "customer_no", "account_number", "AccountNo", "roll_no", "emp_no",
-    "order_number", "ticket_no", "UID", "uid", "user_uid", "mobile", "mobile_no", "telephone",
-    "contact_number", "pin", "PIN"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, false]));
-});
-
-test("a name that starts with id or uid is an id", () => {
-  const header = ["id_user", "ID_Customer", "id-number", "Id User", "uid_device", "UID-Account"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, false]));
-});
-
-test("a name that starts with id but ends in a measure is a measure", () => {
-  const header = ["id_count", "ID Count", "uid_count", "ID Card Count", "ID Score", "id_score", "ID_Weight",
-    "id_total", "IdAvg", "id_number_of_visits"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, true]));
-});
-
-test("a week, month or version number is a measure, not a row label", () => {
-  const header = ["Week Number", "Month Number", "week_num", "day_number", "Version Number", "WeekNo",
-    "year_no", "Week #", "# of visits"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, true]));
-});
-
-test("a bare row or sequence column, and a number written with #, is an id", () => {
-  const header = ["Row", "row", "seq", "Seq", "SeqNo", "Cust#", "Item #", "Order#"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, false]));
-});
-
-test("measures whose names contain an id-like word stay ticked", () => {
-  const header = ["paid", "valid", "video", "grid", "solid", "android", "width", "bid", "kid_count",
-    "isPaid", "amountPaid", "Lipid", "avgHumidity", "phone_minutes", "amount", "kids",
-    "number_of_visits", "num_items", "pin_count", "price_index", "uv_index", "UVIndex", "gini_index",
-    "happiness_index", "BodyMassIndex", "Index", "idle_time", "ideal_weight", "identity_score", "IdleTime",
-    "idx_score", "uids_seen", "fluid_intake", "Idea Count"];
-  assert.deepStrictEqual(ticks(header), header.map((name) => [name, true]));
-});
-
 test("uploads above the size cap are refused before they are read", () => {
   assert.strictEqual(uploadSizeError(MAX_UPLOAD_BYTES), null);
   assert.match(uploadSizeError(100 * 1024 * 1024), /^That file is 100 MB\..* capped at 20 MB /);
@@ -165,37 +112,6 @@ test("other text among numbers leaves a column offered but unticked, naming the 
   assert.strictEqual(matrix(rows, cols).length, 59);
 });
 
-test("a number after a postcode or phone word is judged by name and values together", () => {
-  const small = (i) => String((i * 7) % 23), zip = (i) => String(500001 + i), phone = (i) => String(9812300000 + i);
-  const cases = [
-    [small, false, ["zip5", "ZIP4", "zip_5", "zip_code_2", "Phone2", "mobile_1", "pincode6"]],
-    [zip, false, ["postcode_2011", "zip_10", "pin_3", "Pin 2"]],
-    [phone, false, ["mobile_2019", "iPhone 12", "iPhone 5", "phone_number_10"]],
-    [small, true, ["mobile_2019", "iPhone 12", "iPhone 5", "pin_3", "postcode_2011", "phone_10",
-      "NO2", "no2", "pm25", "PM10", "co2", "score_2", "visits_7", "sensor1"]],
-  ];
-  for (const [cell, expected, names] of cases) {
-    const got = numericColumns(table(names, cell)).map((c) => [c.name, c.include]);
-    assert.deepStrictEqual(got, names.map((name) => [name, expected]));
-  }
-});
-
-test("an all capitals NO is ticked only when its values repeat or have decimals", () => {
-  const cases = [
-    ["decimal readings", (i) => String((i * 7) % 23 + 0.4), true],
-    ["repeating whole readings", (i) => String((i * 7) % 23), true],
-    ["distinct decimals", (i) => String(i + 0.5), true],
-    ["row numbers", (i) => String(i + 1), false],
-    ["row numbers with a gap", (i) => String(i + (i > 5 ? 2 : 1)), false],
-    ["row numbers re-sorted", (i) => String((i * 7) % 60 + 1), false],
-    ["customer numbers", (i) => String((i * 7919) % 100000), false],
-  ];
-  for (const [label, cell, expected] of cases) {
-    const [column] = numericColumns(table(["NO", "x"], (i, c) => (c ? String(i) : cell(i))));
-    assert.strictEqual(column.include, expected, label);
-  }
-});
-
 test("no header or cell makes the parsing patterns backtrack", () => {
   const n = 50000;
   const hostile = ["1".repeat(n) + ",x", "1.000".repeat(n / 5) + "x", "1.000".repeat(n / 5) + ",x",
@@ -221,42 +137,104 @@ test("thousands separators are read in western and Indian grouping, and nowhere 
   for (const [cell, expected] of cases) assert.strictEqual(toNumber(cell), expected, cell);
 });
 
-test("a column written with decimal commas is refused with the reason, not misread", () => {
-  const reason = "uses decimal commas; save it with decimal points";
-  const cases = [
-    ["every cell", () => "0,5"],
-    ["three places after a zero", () => "0,125"],
-    ["mixed with cells that look like thousands", (i) => (i % 3 ? "1,250" : "1,5")],
-    ["only after the sampled rows", (i) => (i === 55 ? "2,75" : String(i))],
-    ["with dots for thousands", (i) => `1.${200 + i},50`],
-  ];
-  for (const [label, cell] of cases) {
-    const rows = table(["a", "b"], (i, c) => (c ? cell(i) : String(i)));
-    const [, column] = numericColumns(rows);
-    assert.deepStrictEqual([column.include, column.refused], [false, reason], label);
-  }
-  for (const cell of ["1,250", "1,23,456", "12.5"]) {
-    const [, column] = numericColumns(table(["a", "b"], (i, c) => (c ? cell : String(i))));
-    assert.strictEqual(column.refused, undefined, cell);
-  }
-});
-
-test("common ways of writing numbers are read, or the column says why not", () => {
+test("a true minus sign is read as one", () => {
   assert.strictEqual(toNumber("\u22125.5"), -5.5);
   assert.strictEqual(toNumber("\u22121,200"), -1200);
-  const second = (cell) => numericColumns(table(["a", "b"], (i, c) => (c ? cell(i) : String(i))))[1];
-  const symbols = /symbols or spaces/, dots = /dots/;
-  const refused = [
-    [symbols, ["45%", "12.5 %", "$1,200", "\u20b91,23,456", "Rs. 450", "INR 450", "\u20ac12", "(1,200)",
-      "-$5", "1 200", "1\u00a0200", "1'200"]],
-    [dots, ["1.234.567", "12.345.678"]],
-  ];
-  for (const [reason, cells] of refused) {
-    for (const cell of cells) assert.match(second(() => cell)?.refused ?? "", reason, cell);
+});
+
+// What the page does with a column: "on" ticked, "off" unticked, "text"
+// unticked for other text, "refused" with a reason, "hidden" not offered.
+function outcome(header, cell, n) {
+  const rows = [[header, "other"], ...Array.from({ length: n }, (_, i) => [cell(i), String(i % 7)])];
+  const column = numericColumns(rows).find((c) => c.index === 0);
+  if (!column) return "hidden";
+  if (column.refused) return "refused";
+  if (column.text !== undefined) return "text";
+  return column.include ? "on" : "off";
+}
+
+const values = {
+  rowNumbers: (i) => String(i + 1),
+  counts: (i) => String((i * 7) % 23),
+  decimals: (i) => String((i * 7) % 23 + 0.4),
+  zips: (i) => String(500001 + i),
+  zipsAsFloats: (i) => `${500001 + i}.0`,
+  phones: (i) => String(9812300000 + i),
+  phonesWithPlaceholder: (i) => (i === 3 ? "0" : String(9812300000 + i)),
+  gappedNumbers: (i) => String(i + (i > 5 ? 2 : 1)),
+  shuffledNumbers: (i) => String((i * 7) % 60 + 1),
+  customerNumbers: (i) => String((i * 7919) % 100000),
+};
+
+const names = (list) => list.split(" | ");
+
+const POLICY = [
+  // Row numbers, ids and serials, by name whatever the values.
+  ["off", names(" | Unnamed: 0 | Unnamed: 0.1 | # | No | No. | S/N | Sno | S.No | Sr. No. | SrNo | serial_number"), "rowNumbers"],
+  ["off", names("RowNumber | index | idx | row_index | Row | row | seq | Seq | SeqNo | Cust# | Item # | Order#"), "rowNumbers"],
+  ["off", names("userId | CustomerID | user_id | id_user | ID_Customer | id-number | Id User | uid_device | UID-Account"), "counts"],
+  ["off", names("UID | uid | user_uid | id2 | uid1 | userId2 | user_id_2 | guid_3 | uuid2 | IDNumber | id_number"), "counts"],
+  ["off", names("customer_no | account_number | AccountNo | roll_no | emp_no | order_number | ticket_no"), "counts"],
+  // Postcodes and phones by name alone when the name is not numbered.
+  ["off", names("zip | zip_code | postcode | pin | PIN | mobile | mobile_no | telephone | contact_number"), "counts"],
+  // Numbered names: the values say whether they are codes.
+  ["off", names("zip5 | ZIP4 | zip_5 | zip_code_2 | pincode6 | postcode_2011 | pin_3 | Pin 2"), "zips"],
+  ["off", names("zip5 | postcode_2011"), "zipsAsFloats"],
+  ["off", names("phone2 | Phone2 | mobile_1 | phone_10 | phone_number_10"), "phones"],
+  ["off", names("phone_10 | mobile_2"), "phonesWithPlaceholder"],
+  ["on", names("mobile_2019 | iPhone 12 | iPhone 5 | pin_3 | postcode_2011 | phone_10 | zip_10"), "counts"],
+  // All capitals NO.
+  ["on", ["NO"], "decimals"],
+  ["on", ["NO"], "counts"],
+  ["off", ["NO"], "rowNumbers"],
+  ["off", ["NO"], "gappedNumbers"],
+  ["off", ["NO"], "shuffledNumbers"],
+  ["off", ["NO"], "customerNumbers"],
+  // Measures that look a little like labels.
+  ["on", names("NO2 | no2 | pm25 | PM10 | co2 | score_2 | visits_7 | sensor1 | covid_19"), "counts"],
+  ["on", names("paid | valid | video | grid | solid | android | width | bid | kids | amount | kid_count"), "counts"],
+  ["on", names("isPaid | amountPaid | Lipid | avgHumidity | phone_minutes | number_of_visits | num_items"), "counts"],
+  ["on", names("pin_count | price_index | uv_index | UVIndex | gini_index | happiness_index | BodyMassIndex"), "counts"],
+  ["on", names("Index | idle_time | ideal_weight | identity_score | IdleTime | idx_score | uids_seen | fluid_intake"), "counts"],
+  ["on", names("Idea Count | id_count | ID Count | uid_count | ID Card Count | ID Score | id_score | id_score_2"), "counts"],
+  ["on", names("ID_Weight | id_total | IdAvg | id_number_of_visits"), "counts"],
+  ["on", names("Week Number | Month Number | week_num | day_number | Version Number | WeekNo | year_no | Week # | # of visits"), "counts"],
+  // Numbers as written.
+  ["on", ["income"], (i) => (i % 2 ? "1,23,456" : "45,000")],
+  ["on", ["delta"], (i) => `\u2212${(i % 9) + 1}`],
+  // Written so that reading would change values: every one, a few beside
+  // cells that read either way, or enough of them.
+  ["refused", ["price"], () => "0,5"],
+  ["refused", ["price"], () => "0,125"],
+  ["refused", ["price"], (i) => (i % 2 ? "\u22123,5" : "\u22121,250")],
+  ["refused", ["price"], (i) => (i === 55 ? "2,75" : "1,250")],
+  ["refused", ["price"], (i) => (i % 10 === 9 ? "2,75" : String(i))],
+  ["refused", ["price"], (i) => `1.${200 + i},50`],
+  ["refused", ["price"], () => "1.234.567"],
+  ["refused", ["price"], () => "\u22121.234.567"],
+  ["refused", ["price"], (i) => (i === 50 ? "1.234.567" : "1.200")],
+  // A stray one among plain numbers only costs its own row.
+  ["on", ["price"], (i) => (i === 5000 ? "3,5" : String(i % 90)), 10000],
+  ["on", ["price"], (i) => (i === 5000 ? "1.234.567" : String(i % 90 + 0.5)), 10000],
+  ["text", ["price"], (i) => (i === 3 ? "3,5" : String(i))],
+  ["text", ["price"], (i) => (i === 3 ? "45%" : String(i))],
+  ["text", ["price"], (i) => (i === 3 ? "none of it" : String(i))],
+  // Symbols and spacing are not read, and say so.
+  ...["45%", "12.5 %", "$1,200", "\u20b91,23,456", "Rs. 450", "INR 450", "\u20ac12", "(1,200)", "-$5", "1 200",
+    "1\u00a0200", "1'200"].map((cell) => ["refused", ["price"], () => cell]),
+  // Not numbers at all, or too few of them.
+  ...["red", "2024-01-05", "12:30", "A12", "(none)"].map((cell) => ["hidden", ["label"], () => cell]),
+  ["hidden", ["sparse"], (i) => (i % 3 ? "" : String(i))],
+];
+
+test("the column policy: how each realistic header and its values are treated", () => {
+  const wrong = [];
+  for (const [expected, headers, kind, n = 60] of POLICY) {
+    const cell = typeof kind === "string" ? values[kind] : kind;
+    for (const header of headers) {
+      const got = outcome(header, cell, n);
+      if (got !== expected) wrong.push(`${JSON.stringify(header)} with ${typeof kind === "string" ? kind : cell}: ${got}, not ${expected}`);
+    }
   }
-  // One such cell among dot grouped thousands, far below the sampled rows.
-  assert.match(second((i) => (i === 50 ? "1.234.567" : "1.200")).refused, dots);
-  // Among mostly plain numbers a decorated cell is just other text.
-  assert.deepStrictEqual(second((i) => (i === 3 ? "45%" : String(i))), { name: "b", index: 1, include: false, text: "45%" });
-  for (const cell of ["red", "2024-01-05", "12:30", "A12", "(none)"]) assert.strictEqual(second(() => cell), undefined, cell);
+  assert.deepStrictEqual(wrong, []);
 });

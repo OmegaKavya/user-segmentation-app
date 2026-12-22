@@ -69,6 +69,20 @@ export function parseCsv(text) {
   return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
 }
 
+// The column policy, all of it below: how a cell is read, when a column is
+// offered, when it is refused and when it starts ticked. The order of concern
+// is that reading a number wrongly changes results without a word, while an
+// unticked box is one click from ticked.
+//
+// Patterns here must stay linear: a header or cell is a stranger's text, and
+// one that backtracks over a long run of characters hangs the CSV worker.
+
+/* ---- reading a cell ------------------------------------------------- */
+
+// Every check on a cell sees it this way. Spreadsheets and typesetting write a
+// true minus sign as often as a hyphen.
+const clean = (cell) => (cell === undefined ? "" : String(cell).trim().replace(/^\u2212/, "-"));
+
 // Number() also accepts 0x1A, 0b101, 0o17 and Infinity, none of which is a
 // measurement a CSV column means.
 const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
@@ -79,43 +93,12 @@ const GROUPED = /^[+-]?[1-9](\d{0,2}(,\d{3})+|\d?(,\d\d)*,\d{3})(\.\d*)?(e[+-]?\
 
 /** A cell as a finite decimal number, allowing thousands separators, or NaN. */
 export function toNumber(cell) {
-  if (cell === undefined) return NaN;
-  // Spreadsheets and typesetting write a true minus sign as often as a hyphen.
-  const trimmed = String(cell).trim().replace(/^\u2212/, "-");
-  const plain = GROUPED.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
+  const text = clean(cell);
+  const plain = GROUPED.test(text) ? text.replaceAll(",", "") : text;
   if (!DECIMAL.test(plain)) return NaN;
   const value = Number(plain);
   return Number.isFinite(value) ? value : NaN;
 }
-
-// "0,5" or "1.234,56": the comma is the decimal point here, so "1,250" in the
-// same column would be read a thousand times too large.
-const DECIMAL_COMMA = /^[+-]?(\d+|\d{1,3}(\.\d{3})+),\d+(e[+-]?\d+)?$/i;
-
-function usesDecimalComma(cell) {
-  const text = cell === undefined ? "" : cell.trim();
-  return text.includes(",") && DECIMAL_COMMA.test(text) && !GROUPED.test(text);
-}
-
-// "1.234.567": dots group the thousands, so "1.200" beside it means 1200.
-const DOT_GROUPED = /^[+-]?\d{1,3}(\.\d{3}){2,}$/;
-const usesDotGrouping = (cell) => cell !== undefined && DOT_GROUPED.test(cell.trim());
-
-// A number with a currency sign, percent sign, accounting brackets, or spaces
-// or apostrophes between thousands. These are not read, only recognised, so
-// that such a column can say why it is left out.
-function isDecorated(cell) {
-  const text = cell.trim();
-  const inner = text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
-  const bare = inner.replace(/^(rs\.?|inr|usd|eur|gbp)|[$\u20ac\u00a3\u00a5\u20b9%'\u2019\s]/gi, "");
-  return bare !== text && !Number.isNaN(toNumber(bare));
-}
-
-// Ways of writing numbers that reading cell by cell would get wrong.
-const MISREAD = [
-  [usesDecimalComma, "uses decimal commas; save it with decimal points"],
-  [usesDotGrouping, "groups thousands with dots; save it as plain numbers"],
-];
 
 // What R (NA), pandas (NaN, <NA>), databases (null, \N), Excel (#N/A and its
 // other errors), Python (None) and hand-kept sheets ("?", "-", "missing") write
@@ -124,36 +107,77 @@ const MISSING_MARKERS = new Set(["", "na", "n/a", "n.a.", "#n/a", "nan", "null",
   "<na>", "<null>", "\\n", "#value!", "#div/0!", "#ref!", "#num!", "nil", "missing", "unknown",
   "not available", "not applicable"]);
 
-const isMissing = (cell) => cell === undefined || MISSING_MARKERS.has(String(cell).trim().toLowerCase());
+const isMissing = (cell) => MISSING_MARKERS.has(clean(cell).toLowerCase());
 
-// Columns that are numeric but are labels, not measurements. Clustering on a
-// row id or a postcode finds structure in how the file was numbered. Names
-// are split into words (snake_case, camelCase, "IDNumber", "S.No") so that
-// "userId" is an id but "paid", "valid" and "Lipid" are not. Only the last
-// word names what a column holds: "pin" is a PIN code, "pin_count" a measure.
-// The one exception is a leading "id" or "uid", as in "id_user" or
-// "ID_Customer", which names the column for the id before it says whose,
-// unless the last word still names a measure, as in "id_count" or "ID Score".
-const IDENTIFIER_WORDS = new Set(["id", "uid", "uuid", "guid", "zip", "zipcode", "postcode",
-  "postalcode", "pin", "pincode", "phone", "phonenumber", "mobile", "telephone"]);
-// "customer_no", "account_number", "No." and "IDNumber" are numbers that
-// label a row; a measure names what it counts last ("number_of_visits").
+/* ---- offering and refusing a column --------------------------------- */
+
+const SAMPLE_ROWS = 40;
+// Of the sample: how much has to be numbers for a column to be offered. A
+// mostly empty one would cost most of the rows if ticked.
+const OFFER_SHARE = 0.5;
+// Of all filled cells: how much has to be written another way before the
+// column is refused. Below it those rows are simply left out, and counted.
+const REFUSE_SHARE = 0.05;
+
+// "0,5" or "1.234,56": the comma is the decimal point.
+const DECIMAL_COMMA = /^[+-]?(\d+|\d{1,3}(\.\d{3})+),\d+(e[+-]?\d+)?$/i;
+// "1.234.567": dots group the thousands.
+const DOT_GROUPED = /^[+-]?\d{1,3}(\.\d{3}){2,}$/;
+
+// Ways of writing numbers that reading cell by cell gets wrong. `twin` is a
+// cell that reads as a number either way, so beside even one unreadable cell
+// it would be read a thousand times too large or too small.
+const MISREAD = [
+  {
+    reason: "uses decimal commas; save it with decimal points",
+    unreadable: (text) => text.includes(",") && DECIMAL_COMMA.test(text) && !GROUPED.test(text),
+    twin: /^[+-]?[1-9]\d{0,2},\d{3}$/,
+  },
+  {
+    reason: "groups thousands with dots; save it as plain numbers",
+    unreadable: (text) => DOT_GROUPED.test(text),
+    twin: /^[+-]?[1-9]\d{0,2}\.\d{3}$/,
+  },
+];
+
+// A number with a currency sign, percent sign, accounting brackets, or spaces
+// or apostrophes between thousands. These are not read, only recognised, so
+// that such a column can say why it is left out.
+function isDecorated(cell) {
+  const text = clean(cell);
+  const inner = text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
+  const bare = inner.replace(/^(rs\.?|inr|usd|eur|gbp)|[$\u20ac\u00a3\u00a5\u20b9%'\u2019\s]/gi, "");
+  return bare !== text && !Number.isNaN(toNumber(bare));
+}
+
+/* ---- ticking a column ----------------------------------------------- */
+
+// Columns that are numeric but are labels, not measurements, start unticked:
+// clustering on a row id or a postcode finds how the file was numbered. Names
+// are split into words (snake_case, camelCase, "IDNumber", "S.No"), so that
+// "userId" is an id but "paid", "valid" and "Lipid" are not. The last word
+// names what a column holds: "pin" is a PIN code, "pin_count" a measure.
+const ID_WORDS = new Set(["id", "uid", "uuid", "guid"]);
+// Postcode and phone words, with the fewest digits such a code has.
+const CODE_LENGTHS = new Map([["zip", 4], ["zipcode", 4], ["postcode", 4], ["postalcode", 4],
+  ["pincode", 4], ["pin", 5], ["phone", 7], ["phonenumber", 7], ["mobile", 7], ["telephone", 7]]);
+// A number after such a word is a second field ("zip5", "phone_2") or part of
+// a measure's name ("mobile_2019", "iPhone 12"): this share of codes says which.
+const CODE_SHARE = 0.9;
+// "customer_no", "account_number", "No." and "IDNumber" number a row; a measure
+// names what it counts last ("number_of_visits").
 const NUMBER_WORDS = new Set(["no", "nr", "num", "number"]);
-// A week, month or version number is ordered and spaced like a measure, so
-// "Week Number" and "version_no" stay ticked.
-const ORDINAL_STEMS = new Set(["second", "minute", "hour", "day", "week", "month", "quarter", "year",
+// A week or version number is ordered and spaced like a measure.
+const ORDINAL_WORDS = new Set(["second", "minute", "hour", "day", "week", "month", "quarter", "year",
   "version", "ver", "release", "revision", "rev"]);
-const LEADING_ID_WORDS = new Set(["id", "uid"]);
+// A leading "id" names the column for the id before it says whose ("id_user"),
+// unless the last word still names a measure ("id_count", "ID Score").
 const MEASURE_WORDS = new Set(["count", "score", "weight", "total", "sum", "rate", "amount", "avg",
   "average", "mean"]);
 const SERIAL_NUMBER = /^((s|sr|sl|serial|row|seq)(n|no|nr|num|number)|serial|seq|row)$/;
-// "price_index" and "BodyMassIndex" are measures, so index counts only as the
-// whole name. pandas' reset_index() writes a lowercase "index"; a capitalised
-// "Index" is as likely a score, so case matters for the bare word.
-const isRowIndex = (raw, words) => raw === "index" || raw === "idx" || /^row (index|idx)$/.test(words.join(" "));
+// A blank header, or pandas' "Unnamed: 0" and "Unnamed: 0.1" from to_csv().
+const UNNAMED = /^(unnamed: ?\d+(\.\d+)?)?$/i;
 
-// Loops rather than patterns: a header is a stranger's text, and a pattern that
-// backtracks over a long run of digits or capitals hangs the CSV worker.
 function withoutTrailingDigits(word) {
   let end = word.length;
   while (end && word[end - 1] >= "0" && word[end - 1] <= "9") end -= 1;
@@ -161,89 +185,96 @@ function withoutTrailingDigits(word) {
 }
 const isDigits = (word) => withoutTrailingDigits(word) === "";
 
-// A number after a postcode or phone word can be a second field ("zip5",
-// "phone2", "zip_5") or part of a measure's name ("mobile_2019", "iPhone 12",
-// "pin_3"). A single digit after a postcode or phone word is read as the first;
-// anything else is decided by whether the values are long enough to be codes.
-const CODE_LENGTHS = new Map([["zip", 4], ["zipcode", 4], ["postcode", 4], ["postalcode", 4],
-  ["pincode", 4], ["pin", 5], ["phone", 7], ["phonenumber", 7], ["mobile", 7], ["telephone", 7]]);
-
-function isNumberedCode(raw, words, cells) {
-  const stems = words.slice();
-  let digits = 0;
-  while (stems.length && isDigits(stems.at(-1))) digits += stems.pop().length;
-  if (stems.length) {
-    const last = stems.pop(), stem = withoutTrailingDigits(last);
-    digits += last.length - stem.length;
-    stems.push(stem);
-  }
-  const word = [stems.slice(-2).join(""), stems.at(-1)].find((w) => CODE_LENGTHS.has(w));
-  if (!digits || !word) return false;
-  if (digits === 1 && word !== "pin" && !/iphone/i.test(raw)) return true;
-  return cells.every((cell) => {
-    const code = cell.trim().replace(/^\+/, "");
-    return isDigits(code) && code.length >= CODE_LENGTHS.get(word);
-  });
-}
-
-function looksLikeIdentifier(header, cells) {
+function readName(header) {
   const raw = header.trim();
-  // A blank header or pandas' "Unnamed: 0" (or "Unnamed: 0.1" once such a
-  // file is read and written again) is an index written by to_csv().
-  if (raw === "" || /^unnamed: ?\d+(\.\d+)?$/i.test(raw)) return true;
-  // "#" reads as "no", so "Cust#" and "Item #" are numbers that label a row
-  // and "# of visits" is a count, by the same rules as the words.
+  // "#" reads as "no", so "Cust#" numbers a row and "# of visits" counts.
   const words = raw.replace(/#/g, " no ")
     .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/([a-z\d])([A-Z])/g, "$1 $2")
     .toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
-  // A header of other punctuation only is a row number too.
-  if (words.length === 0) return true;
-  const last = words.at(-1);
-  const countOf = words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of");
-  return isRowIndex(raw, words) || IDENTIFIER_WORDS.has(last) || isNumberedCode(raw, words, cells)
-    || (NUMBER_WORDS.has(last) && !ORDINAL_STEMS.has(words.at(-2)))
-    || (LEADING_ID_WORDS.has(words[0]) && !MEASURE_WORDS.has(last) && !countOf)
-    || IDENTIFIER_WORDS.has(words.slice(-2).join(""))
-    || SERIAL_NUMBER.test(words.join(""));
+  // The words with any numbering taken off the end.
+  const stems = words.slice();
+  while (stems.length && isDigits(stems.at(-1))) stems.pop();
+  if (stems.length) stems.push(withoutTrailingDigits(stems.pop()));
+  return {
+    raw, words, stems,
+    last: words.at(-1),
+    numbered: stems.join(" ") !== words.join(" "),
+    // The last word, alone and joined to the one before ("zip_code").
+    endings: [stems.slice(-2).join(""), stems.at(-1)],
+  };
 }
 
-// Whole numbers that never repeat label their rows, whatever their order or
-// gaps. Measurements repeat or carry decimals.
-function looksLikeLabels(cells) {
+// Any one of these marks a column as a label by its name alone.
+const LABEL_NAMES = [
+  ({ raw, words }) => UNNAMED.test(raw) || words.length === 0,
+  // pandas' reset_index() writes "index"; "Index" or "price_index" is a score.
+  ({ raw, words }) => raw === "index" || raw === "idx" || /^row (index|idx)$/.test(words.join(" ")),
+  ({ words }) => SERIAL_NUMBER.test(words.join("")),
+  ({ endings }) => endings.some((word) => ID_WORDS.has(word)),
+  ({ endings, numbered }) => !numbered && endings.some((word) => CODE_LENGTHS.has(word)),
+  ({ words, last }) => NUMBER_WORDS.has(last) && !ORDINAL_WORDS.has(words.at(-2)),
+  ({ words, stems }) => ID_WORDS.has(words[0]) && !MEASURE_WORDS.has(stems.at(-1))
+    && !words.some((w, i) => NUMBER_WORDS.has(w) && words[i + 1] === "of"),
+];
+
+// A numbered postcode or phone name is a label when its values are codes. One
+// written as "500001.0", or a stray placeholder, does not change that.
+function holdsCodes({ endings, numbered }, cells) {
+  const length = CODE_LENGTHS.get(endings.find((word) => CODE_LENGTHS.has(word)));
+  if (!numbered || !length) return false;
+  const codes = cells.filter((cell) => {
+    const value = toNumber(cell);
+    return Number.isInteger(value) && value >= 0 && String(value).length >= length;
+  });
+  return codes.length >= cells.length * CODE_SHARE;
+}
+
+// All capitals "NO" is as likely nitric oxide as "number", so there the values
+// decide: whole numbers that never repeat label their rows.
+function distinctWholeNumbers(cells) {
   const values = cells.map(toNumber);
   return values.every(Number.isInteger) && new Set(values).size === values.length;
 }
 
-// All capitals "NO" is as likely nitric oxide as "number", so there the values
-// decide.
-const startsTicked = (name, filled) => (name.trim() === "NO" ? !looksLikeLabels(filled) : !looksLikeIdentifier(name, filled));
+function startsTicked(header, cells) {
+  const name = readName(header);
+  if (name.raw === "NO") return !distinctWholeNumbers(cells);
+  return !LABEL_NAMES.some((rule) => rule(name)) && !holdsCodes(name, cells);
+}
+
+/* ---- the columns ---------------------------------------------------- */
 
 /**
  * The numeric columns of a parsed CSV, each marked with whether it should be
  * included by default. Blank cells and markers such as NA are missing values.
- * A column is offered when at least half the sample is numbers; a mostly empty
- * one would cost most of the rows if ticked. No list of markers is complete, so
- * a column with other text among its numbers is offered too, unticked, with
- * that text, rather than disappearing. A column written with decimal commas,
- * dots for thousands or symbols is listed with the reason it is `refused`,
- * since guessing at it would change values; for the first two every row is
- * checked, not only the sample.
+ * No list of markers is complete, so a column with other text among its
+ * numbers is offered too, unticked, with that text, rather than disappearing.
+ * A column whose numbers cannot be read as written is listed with the reason it
+ * is `refused`.
  */
 export function numericColumns(rows) {
   const [header, ...body] = rows;
-  const sample = body.slice(0, 40);
+  const sample = body.slice(0, SAMPLE_ROWS);
+  const offers = (count) => count > 0 && count >= sample.length * OFFER_SHARE;
   return header.flatMap((name, index) => {
     const filled = sample.map((r) => r[index]).filter((cell) => !isMissing(cell));
     const text = filled.filter((cell) => Number.isNaN(toNumber(cell)));
     const numbers = filled.length - text.length;
     const column = { name: name.trim() || `column ${index + 1}`, index };
     const refuse = (refused) => [{ ...column, include: false, refused }];
-    const half = (count) => count > 0 && count * 2 >= sample.length;
-    for (const [misread, reason] of MISREAD) {
-      if (half(numbers + text.filter(misread).length) && body.some((r) => misread(r[index]))) return refuse(reason);
+
+    // The whole column, read once and only if it could be refused.
+    let cells;
+    for (const { reason, unreadable, twin } of MISREAD) {
+      if (!offers(numbers + text.filter((cell) => unreadable(clean(cell))).length)) continue;
+      // Every row, not only the sample.
+      cells ??= body.map((r) => clean(r[index]));
+      const bad = cells.filter(unreadable).length;
+      if (bad && (bad >= cells.filter((c) => !isMissing(c)).length * REFUSE_SHARE
+        || cells.some((c) => twin.test(c)))) return refuse(reason);
     }
-    if (!half(numbers)) {
-      return half(numbers + text.filter(isDecorated).length)
+    if (!offers(numbers)) {
+      return offers(numbers + text.filter(isDecorated).length)
         ? refuse("has symbols or spaces in its numbers; save it as plain numbers")
         : [];
     }
