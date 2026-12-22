@@ -51,7 +51,8 @@ beat the real data assumes nothing about the null's shape.
 
 **30 shuffles.** The floor on p is 1/(R+1), so R sets the strongest claim
 available: 30 gives 0.032, just inside a conventional threshold. More would be
-better and slower; this runs in about six seconds.
+better and slower. On a bundled dataset the page finished all four tests about
+two seconds after loading, in Chromium on an 8 GB laptop.
 
 **A control dataset ships with the page.** A test that only ever answers "no"
 is indistinguishable from a broken test. `make_blobs` with three centres and
@@ -106,6 +107,13 @@ The Gaussian mixture uses diagonal rather than full covariances. A full
 covariance needs a matrix inverse per component per iteration, which is a lot
 of linear algebra to reimplement identically in two languages for a question
 that does not turn on it. The assumption is stated rather than hidden.
+
+## The original dashboard
+
+`app/`, `training/` and `models/` are the Streamlit dashboard this project
+started as, with the four segment names it assigned. They are kept as the thing
+the page examines, are not part of the live page, and `requirements.txt` does
+not cover them.
 
 ## What this does not do
 

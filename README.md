@@ -47,12 +47,13 @@ them alone, and disagreement says which assumption is carrying the result.
 | --- | --- | --- | --- |
 | Permutation | Does it beat data with the relationships shuffled out? | p = 0.19 | **p = 0.032** |
 | Gap statistic | Are the clusters tighter than uniform spread gives? | selects k = 2, the degenerate minimum | **selects k = 3** |
-| Bootstrap stability | Does the same partition come back after resampling? | ARI 0.19, not reproducible | **ARI 1.00 at k = 3** |
+| Bootstrap stability | Does the same partition come back after resampling? | ARI 0.19, not reproducible | **ARI 1.00** (Ward linkage, at k = 2 and, at 0.998, at k = 3) |
 | Three algorithms | Do k-means, a Gaussian mixture and Ward linkage agree? | peak at k = 6, 2 and 7 | **all peak at k = 3** |
 
-All four agree in both directions. For the ad audience they agree there is
-nothing; for the control, constructed to contain three groups, they agree on
-three.
+All four agree on the answer in both directions. For the ad audience there is
+nothing; for the control, constructed to contain three groups, the gap
+statistic and all three algorithms pick three, and stability is as high at two
+groups as at three.
 
 The algorithms disagreeing with each other is itself evidence: k-means assumes
 round equal-sized groups, a Gaussian mixture allows different widths per axis,
@@ -87,7 +88,7 @@ The whole assessment is arithmetic, so it runs client side in Web Workers,
 with nothing leaving the browser: 30 shuffles at each of 7 values of k, then
 the other three tests, with a progress bar. You can upload your own CSV, up to
 20 MB, and it is never transmitted anywhere. A file with 1,000 columns near that
-limit took 36 seconds in Chromium on an 8 GB laptop.
+limit took 36 to 46 seconds in Chromium on an 8 GB laptop.
 
 `analysis/validity.py` and `analysis/methods.py` are the reference
 implementations; `web/src/cluster.js` and `web/src/methods.js` are the ports.
@@ -107,12 +108,13 @@ fine and the two would have disagreed forever.
 
 Above 2,000 rows the permutation test runs on a seeded sample of 2,000, and
 above 500 the other three tests run on 500, which includes both bundled
-datasets. A sample can answer differently. Over the two bundled datasets and
-three generated sets of 10,000 rows (`scripts/compare_sampled.py`), the
-permutation test chose the same k and reached the same answer on all rows and
-on the sample. The other tests moved more: on the set with three clear groups,
-the gap statistic chose k = 2 on the sample and k = 3 on all rows. The page
-says this next to the sampled results.
+datasets. A sample can answer differently, and
+`scripts/compare_sampled.py` measures how far. On three generated sets of
+10,000 rows the permutation test chose the same k and reached the same answer
+on the sample as on all rows. The other tests, compared on those and on the two
+bundled datasets, moved more: on the set with three clear groups the gap
+statistic chose k = 2 on the sample and k = 3 on all rows. The page says this
+next to the sampled results.
 
 ## Running it
 
