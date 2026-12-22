@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { uploadSizeError } from "../csv.js";
+import { createUploads } from "../upload.js";
 import Panel from "./Panel.jsx";
 import Chart from "./Chart.jsx";
 import Verdict from "./Verdict.jsx";
@@ -39,13 +40,14 @@ export default function Lab({ datasets }) {
   const [uploadError, setUploadError] = useState(null);
   const workerRef = useRef(null);
   const ask = useCsvWorker();
+  const [uploads] = useState(() => createUploads(ask));
 
   useEffect(() => {
     if (!upload) return undefined;
     const chosen = upload.columns.filter((c) => c.include);
     if (chosen.length < 2) { setCustom({ upload, error: "Choose at least two columns." }); return undefined; }
     let live = true;
-    ask({ chosen: chosen.map((c) => c.index) }).then(({ kept, skipped, prepared }) => {
+    ask({ chosen: chosen.map((c) => c.index), stored: upload.stored }).then(({ kept, skipped, prepared }) => {
       if (!live) return;
       setCustom(prepared ? {
         upload,
@@ -106,19 +108,29 @@ export default function Lab({ datasets }) {
   }, [active, run, stop]);
   useEffect(() => stop, [stop]);
 
+  const pick = (next) => {
+    uploads.cancel();
+    setReading(false);
+    setUploadError(null);
+    setKey(next);
+  };
+
   const onFile = async (file) => {
     if (!file) return;
-    setUploadError(null);
+    uploads.cancel();
+    setReading(false);
+    setUploadError(uploadSizeError(file.size));
+    if (uploadSizeError(file.size)) return;
+    setReading(true);
     try {
-      const tooBig = uploadSizeError(file.size);
-      if (tooBig) throw new Error(tooBig);
-      setReading(true);
-      const { columns } = await ask({ file });
-      setUpload({ name: file.name, columns });
+      const read = await uploads.read(file);
+      // A later choice owns the page's state now.
+      if (!read) return;
+      setUpload({ name: file.name, ...read });
       setKey("custom");
+      setReading(false);
     } catch (error) {
       setUploadError(error.message);
-    } finally {
       setReading(false);
     }
   };
@@ -141,11 +153,11 @@ export default function Lab({ datasets }) {
       <div className="lab-picks">
         {datasets && Object.entries(datasets).map(([id, d]) => (
           <button key={id} type="button" className={`pick${key === id ? " on" : ""}`}
-            onClick={() => { setKey(id); setUploadError(null); }}>{d.title}</button>
+            onClick={() => pick(id)}>{d.title}</button>
         ))}
         {upload && (
           <button type="button" className={`pick${key === "custom" ? " on" : ""}`}
-            onClick={() => setKey("custom")}>{upload.name}</button>
+            onClick={() => pick("custom")}>{upload.name}</button>
         )}
         <label className="pick upload">
           Upload a CSV

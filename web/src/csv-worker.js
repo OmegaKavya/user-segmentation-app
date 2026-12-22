@@ -4,10 +4,18 @@
 import { parseCsv, numericColumns, matrix, standardise } from "./csv.js";
 import { samples } from "./sample.js";
 
-let rows, columns;
+// Parsed files by the id of the request that read them. The page says which
+// one it shows, since a file read later is not always the one picked later.
+const files = new Map();
 
-self.onmessage = async ({ data: { id, file, chosen } }) => {
+self.onmessage = async ({ data: { id, file, chosen, stored, keep, discard } }) => {
   try {
+    if (keep !== undefined || discard !== undefined) {
+      // Older files are finished with; a newer one may still be wanted.
+      for (const held of files.keys()) if (held === discard || held < keep) files.delete(held);
+      self.postMessage({ id });
+      return;
+    }
     if (file) {
       const parsed = parseCsv(await file.text());
       if (parsed.length < 2) throw new Error("That file has no data rows.");
@@ -18,11 +26,12 @@ self.onmessage = async ({ data: { id, file, chosen } }) => {
         const left = numeric.filter((c) => c.refused).map((c) => `"${c.name}" ${c.refused}`);
         throw new Error(["Needs at least two numeric columns.", ...left.slice(0, 3)].join(" Column "));
       }
-      rows = parsed;
-      columns = numeric;
-      self.postMessage({ id, columns });
+      files.set(id, { rows: parsed, columns: numeric });
+      self.postMessage({ id, columns: numeric });
       return;
     }
+    if (!files.has(stored)) throw new Error("The file is no longer loaded. Upload it again.");
+    const { rows, columns } = files.get(stored);
     const complete = matrix(rows, columns.filter((c) => chosen.includes(c.index)));
     self.postMessage({
       id,

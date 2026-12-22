@@ -18,7 +18,7 @@ test("the upload is prepared in the worker, and a rejected file keeps the previo
 
   assert.match((await send({ id: 2, file: file("only,text\nx,y") })).error, /two numeric columns/);
 
-  const { kept, skipped, prepared } = await send({ id: 3, chosen: [0, 1] });
+  const { kept, skipped, prepared } = await send({ id: 3, chosen: [0, 1], stored: 1 });
   assert.deepStrictEqual([kept, skipped, prepared.total], [2499, 1, 2499]);
   assert.deepStrictEqual([prepared.P.length, prepared.S.length], [2000, 500]);
 });
@@ -27,4 +27,20 @@ test("a file left with too few columns says which were refused and why", async (
   const body = Array.from({ length: 40 }, (_, i) => `${i},"0,${i}"`).join("\n");
   assert.match((await send({ id: 9, file: file(`a,price\n${body}`) })).error,
     /two numeric columns\. Column "price" uses decimal commas/);
+});
+
+test("the rows used are those of the file the page kept, whichever was read last", async () => {
+  const csv = (n) => file(`a,b\n${Array.from({ length: n }, (_, i) => `${i},${i % 5}`).join("\n")}`);
+  const prepare = async (stored) => (await send({ id: 99, chosen: [0, 1], stored })).kept;
+  await send({ id: 20, file: csv(40) });
+  await send({ id: 22, file: csv(60) });
+  // The older pick finishes reading last.
+  await send({ id: 21, file: csv(50) });
+  await send({ id: 23, keep: 22 });
+  assert.strictEqual(await prepare(22), 60);
+  assert.match((await send({ id: 24, chosen: [0, 1], stored: 21 })).error, /no longer loaded/);
+  await send({ id: 25, file: csv(70) });
+  await send({ id: 26, discard: 25 });
+  assert.strictEqual(await prepare(22), 60);
+  assert.match((await send({ id: 27, chosen: [0, 1], stored: 25 })).error, /no longer loaded/);
 });
