@@ -112,8 +112,15 @@ are tested whole.
 
 ## Verification
 
-`scripts/verify_cluster.mjs` requires the browser implementation to reproduce
-`analysis/validity.py` exactly, not approximately. Both draw from one
-mulberry32 generator reimplemented identically in each language, so the random
+`scripts/verify_parity.py` requires the browser implementation to reproduce the
+Python reference in `analysis/`. It runs the reference on both bundled datasets
+with the page's settings (k from 2 to 8, 30 shuffles, 10 gap draws, 6 bootstrap
+draws), writes the results to a temporary directory and has two Node scripts
+compare them. Both languages draw from one mulberry32 generator, so the random
 sequences match and the results can be compared as numbers rather than as
-distributions. 38 values compared; worst relative difference 5e-16.
+distributions. Cluster sizes and the chosen k must be identical.
+
+| Script | Numbers compared | Worst relative difference |
+| --- | ---: | ---: |
+| `verify_cluster.mjs`, permutation test | 62 | 1.5e-15 |
+| `verify_methods.mjs`, gap, stability, three algorithms | 114 | 2.8e-14 |

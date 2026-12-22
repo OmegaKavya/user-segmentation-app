@@ -90,9 +90,10 @@ the browser. You can upload your own CSV and it is never transmitted anywhere.
 `analysis/validity.py` and `analysis/methods.py` are the reference
 implementations; `web/src/cluster.js` and `web/src/methods.js` are the ports.
 They share one small deterministic generator, so they draw the same random
-numbers and agree exactly rather than approximately. `scripts/verify_cluster.mjs`
-and `scripts/verify_methods.mjs` compare 104 numbers between them; the worst
-relative difference is 2e-14.
+numbers. `python scripts/verify_parity.py` runs the Python reference on both
+bundled datasets with the page's own settings and compares 176 numbers with the
+JavaScript; the worst relative difference is 2.8e-14, which is floating point
+rounding.
 
 That discipline caught a real difference: the Python gap statistic filled its
 uniform reference column by column and the JavaScript filled it row by row,
@@ -105,8 +106,7 @@ fine and the two would have disagreed forever.
 pip install -r requirements.txt
 
 python scripts/bake_datasets.py      # prepare the bundled datasets
-node scripts/verify_cluster.mjs      # JS against the Python reference
-node scripts/verify_methods.mjs      # gap, stability and the three algorithms
+python scripts/verify_parity.py      # JS against the Python reference
 
 cd web && npm install && npm run dev
 ```

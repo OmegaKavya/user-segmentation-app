@@ -5,7 +5,8 @@
 import fs from "node:fs";
 import { assess } from "../web/src/cluster.js";
 
-const fixture = JSON.parse(fs.readFileSync("/tmp/cluster_fixture.json", "utf8"));
+// The fixture is written by scripts/verify_parity.py, which also runs this.
+const fixture = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 let worst = 0;
 let rows = 0;
 

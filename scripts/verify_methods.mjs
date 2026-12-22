@@ -5,7 +5,8 @@
 import fs from "node:fs";
 import { gapStatistic, stability, byAlgorithm, adjustedRand } from "../web/src/methods.js";
 
-const fx = JSON.parse(fs.readFileSync("/tmp/methods_fixture.json", "utf8"));
+// The fixture is written by scripts/verify_parity.py, which also runs this.
+const fx = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 let worst = 0, compared = 0, failures = 0;
 
 const check = (label, got, want, tol = 1e-9) => {
