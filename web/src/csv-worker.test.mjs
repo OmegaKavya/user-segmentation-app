@@ -22,3 +22,9 @@ test("the upload is prepared in the worker, and a rejected file keeps the previo
   assert.deepStrictEqual([kept, skipped, prepared.total], [2499, 1, 2499]);
   assert.deepStrictEqual([prepared.P.length, prepared.S.length], [2000, 500]);
 });
+
+test("a file left with too few columns says which were refused and why", async () => {
+  const body = Array.from({ length: 40 }, (_, i) => `${i},"0,${i}"`).join("\n");
+  assert.match((await send({ id: 9, file: file(`a,price\n${body}`) })).error,
+    /two numeric columns\. Column "price" uses decimal commas/);
+});

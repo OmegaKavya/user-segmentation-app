@@ -14,7 +14,10 @@ self.onmessage = async ({ data: { id, file, chosen } }) => {
       // Numeric columns only. Anything else would need an encoding decision,
       // and guessing one silently is how this project went wrong the first time.
       const numeric = numericColumns(parsed);
-      if (numeric.length < 2) throw new Error("Needs at least two numeric columns.");
+      if (numeric.filter((c) => !c.refused).length < 2) {
+        const left = numeric.filter((c) => c.refused).map((c) => `"${c.name}" ${c.refused}`);
+        throw new Error(["Needs at least two numeric columns.", ...left.slice(0, 3)].join(" Column "));
+      }
       rows = parsed;
       columns = numeric;
       self.postMessage({ id, columns });

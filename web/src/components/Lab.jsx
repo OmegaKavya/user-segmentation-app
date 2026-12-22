@@ -165,9 +165,11 @@ export default function Lab({ datasets }) {
           <div className="lab-column-list">
             {upload.columns.map((c) => (
               <label key={c.index} className="lab-column">
-                <input type="checkbox" checked={c.include} onChange={() => toggleColumn(c.index)} />
+                <input type="checkbox" checked={c.include} disabled={Boolean(c.refused)}
+                  onChange={() => toggleColumn(c.index)} />
                 {c.name}
                 {c.text !== undefined && <span className="lab-column-text">has "{c.text.slice(0, 20)}"</span>}
+                {c.refused && <span className="lab-column-text">left out: {c.refused}</span>}
               </label>
             ))}
           </div>

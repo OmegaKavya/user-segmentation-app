@@ -210,3 +210,23 @@ test("thousands separators are read in western and Indian grouping, and nowhere 
   ];
   for (const [cell, expected] of cases) assert.strictEqual(toNumber(cell), expected, cell);
 });
+
+test("a column written with decimal commas is refused with the reason, not misread", () => {
+  const reason = "uses decimal commas; save it with decimal points";
+  const cases = [
+    ["every cell", () => "0,5"],
+    ["three places after a zero", () => "0,125"],
+    ["mixed with cells that look like thousands", (i) => (i % 3 ? "1,250" : "1,5")],
+    ["only after the sampled rows", (i) => (i === 55 ? "2,75" : String(i))],
+    ["with dots for thousands", (i) => `1.${200 + i},50`],
+  ];
+  for (const [label, cell] of cases) {
+    const rows = table(["a", "b"], (i, c) => (c ? cell(i) : String(i)));
+    const [, column] = numericColumns(rows);
+    assert.deepStrictEqual([column.include, column.refused], [false, reason], label);
+  }
+  for (const cell of ["1,250", "1,23,456", "12.5"]) {
+    const [, column] = numericColumns(table(["a", "b"], (i, c) => (c ? cell : String(i))));
+    assert.strictEqual(column.refused, undefined, cell);
+  }
+});
