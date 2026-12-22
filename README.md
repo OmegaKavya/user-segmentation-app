@@ -83,15 +83,18 @@ indistinguishable from a broken test. Both run in the page, on the same code.
 
 ## No server
 
-The whole assessment is arithmetic, so it runs client side in a Web Worker:
-30 shuffles at each of 7 values of k, around 6 seconds, with nothing leaving
-the browser. You can upload your own CSV and it is never transmitted anywhere.
+The whole assessment is arithmetic, so it runs client side in Web Workers,
+with nothing leaving the browser: 30 shuffles at each of 7 values of k, then
+the other three tests, with a progress bar. You can upload your own CSV, up to
+20 MB, and it is never transmitted anywhere. A file with 1,000 columns near that
+limit took 36 seconds in Chromium on an 8 GB laptop.
 
 `analysis/validity.py` and `analysis/methods.py` are the reference
 implementations; `web/src/cluster.js` and `web/src/methods.js` are the ports.
 They share one small deterministic generator, so they draw the same random
 numbers. `python scripts/verify_parity.py` runs the Python reference on both
-bundled datasets with the page's own settings and compares 176 numbers with the
+bundled datasets with the page's own settings and on one wider
+generated one, and compares 263 numbers with the
 JavaScript; the worst relative difference is 2.8e-14, which is floating point
 rounding.
 
@@ -100,6 +103,17 @@ uniform reference column by column and the JavaScript filled it row by row,
 consuming the same random stream in different orders. Statistically both were
 fine and the two would have disagreed forever.
 
+## Large uploads are sampled
+
+Above 2,000 rows the permutation test runs on a seeded sample of 2,000, and
+above 500 the other three tests run on 500, which includes both bundled
+datasets. A sample can answer differently. Over the two bundled datasets and
+three generated sets of 10,000 rows (`scripts/compare_sampled.py`), the
+permutation test chose the same k and reached the same answer on all rows and
+on the sample. The other tests moved more: on the set with three clear groups,
+the gap statistic chose k = 2 on the sample and k = 3 on all rows. The page
+says this next to the sampled results.
+
 ## Running it
 
 ```bash
@@ -107,8 +121,9 @@ pip install -r requirements.txt
 
 python scripts/bake_datasets.py      # prepare the bundled datasets
 python scripts/verify_parity.py      # JS against the Python reference
+python scripts/compare_sampled.py    # sampled tests against the same on all rows
 
-cd web && npm install && npm run dev
+cd web && npm install && npm test && npm run dev
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the method and the decisions behind

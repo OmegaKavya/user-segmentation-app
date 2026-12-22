@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { parseCsv, numericColumns, matrix, uploadSizeError } from "../csv.js";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { uploadSizeError } from "../csv.js";
 import Panel from "./Panel.jsx";
 import Chart from "./Chart.jsx";
 import Verdict from "./Verdict.jsx";
@@ -8,6 +8,15 @@ import "./Lab.css";
 
 const KS = [2, 3, 4, 5, 6, 7, 8];
 const REPEATS = 30;
+
+// Measured by scripts/compare_sampled.py.
+const PERMUTATION_DIFFERENCE = "On three generated sets of 10,000 rows, the sample chose the same k and "
+  + "gave the same answer as all rows, with the best silhouette within 0.012. The p value matched "
+  + "on the two sets with groups, and was 0.97 against 0.74 on noise.";
+const EVIDENCE_DIFFERENCE = "Against all rows, on five datasets of 900 to 10,000 rows, the best stability "
+  + "score moved by at most 0.07 and each algorithm's best silhouette by at most 0.03. But on one "
+  + "set of 10,000 rows in three groups, the sample made the gap statistic choose k = 2 instead of "
+  + "3, and k-means peaked at 2 instead of 3. On the two sets without clear groups the peak k moved as well.";
 
 const STAGE_LABEL = {
   permutation: "the permutation test",
@@ -18,33 +27,40 @@ const STAGE_LABEL = {
 
 export default function Lab({ datasets }) {
   const [key, setKey] = useState("ads");
-  // The parsed upload and which of its numeric columns are in play. The
-  // dataset actually tested is derived from these, so ticking a column
-  // re-runs the tests on the new selection.
+  // The uploaded file's numeric columns and which of them are in play. The
+  // rows stay in the CSV worker, which prepares them again on every tick, so
+  // changing the selection re-runs the tests on it.
   const [upload, setUpload] = useState(null);
+  const [custom, setCustom] = useState(null);
+  const [reading, setReading] = useState(false);
   const [state, setState] = useState({ status: "idle" });
   // Kept apart from the run's state: a run still in progress would otherwise
   // overwrite a rejected upload's message with its next progress report.
   const [uploadError, setUploadError] = useState(null);
   const workerRef = useRef(null);
+  const ask = useCsvWorker();
 
-  const custom = useMemo(() => {
-    if (!upload) return null;
+  useEffect(() => {
+    if (!upload) return undefined;
     const chosen = upload.columns.filter((c) => c.include);
-    if (chosen.length < 2) return { error: "Choose at least two columns." };
-    const rows = matrix(upload.rows, chosen);
-    if (rows.length < 30) return { error: "Needs at least 30 rows complete in the chosen columns." };
-    const skipped = upload.rows.length - 1 - rows.length;
-    return {
-      title: upload.name,
-      note: `${rows.length} rows, ${chosen.length} numeric columns, standardised.`
-        + (skipped ? ` Rows left out for a missing or non-numeric cell in a chosen column: ${skipped}.` : ""),
-      columns: chosen.map((c) => c.name),
-      X: standardise(rows),
-    };
-  }, [upload]);
+    if (chosen.length < 2) { setCustom({ upload, error: "Choose at least two columns." }); return undefined; }
+    let live = true;
+    ask({ chosen: chosen.map((c) => c.index) }).then(({ kept, skipped, prepared }) => {
+      if (!live) return;
+      setCustom(prepared ? {
+        upload,
+        title: upload.name,
+        note: `${kept} rows, ${chosen.length} numeric columns, standardised.`
+          + (skipped ? ` Rows left out for a missing or non-numeric cell in a chosen column: ${skipped}.` : ""),
+        prepared,
+      } : { upload, error: "Needs at least 30 rows complete in the chosen columns." });
+    }).catch((error) => { if (live) setCustom({ upload, error: error.message }); });
+    return () => { live = false; };
+  }, [upload, ask]);
 
-  const usable = custom && !custom.error ? custom : null;
+  // Anything prepared for an earlier selection is out of date.
+  const current = custom && custom.upload === upload ? custom : null;
+  const usable = current && !current.error ? current : null;
   const active = key === "custom" ? usable : datasets?.[key];
 
   const stop = useCallback(() => {
@@ -66,7 +82,8 @@ export default function Lab({ datasets }) {
       const m = event.data;
       setState((s) => {
         switch (m.type) {
-          case "stage": return { ...s, status: "running", stage: m.stage, sampled: m.sampled ?? s.sampled };
+          case "stage": return { ...s, status: "running", stage: m.stage, sampled: m.sampled, progress: null };
+          case "progress": return { ...s, progress: { done: m.done, total: m.total } };
           case "permutation": return { ...s, status: "running", permutation: m.result };
           case "gap": return { ...s, gap: m.result };
           case "algorithms": return { ...s, algorithms: m.result };
@@ -77,7 +94,7 @@ export default function Lab({ datasets }) {
         }
       });
     };
-    worker.postMessage({ X: data.X, ks: KS, repeats: REPEATS });
+    worker.postMessage({ X: data.X, prepared: data.prepared, ks: KS, repeats: REPEATS });
   }, [stop]);
 
   useEffect(() => {
@@ -95,16 +112,14 @@ export default function Lab({ datasets }) {
     try {
       const tooBig = uploadSizeError(file.size);
       if (tooBig) throw new Error(tooBig);
-      const rows = parseCsv(await file.text());
-      if (rows.length < 2) throw new Error("That file has no data rows.");
-      // Numeric columns only. Anything else would need an encoding decision,
-      // and guessing one silently is how this project went wrong the first time.
-      const columns = numericColumns(rows);
-      if (columns.length < 2) throw new Error("Needs at least two numeric columns.");
-      setUpload({ name: file.name, rows, columns });
+      setReading(true);
+      const { columns } = await ask({ file });
+      setUpload({ name: file.name, columns });
       setKey("custom");
     } catch (error) {
       setUploadError(error.message);
+    } finally {
+      setReading(false);
     }
   };
 
@@ -138,6 +153,10 @@ export default function Lab({ datasets }) {
             onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
+      {reading && <p className="lab-running" role="status">Reading the file</p>}
+      {key === "custom" && upload && !current && !reading && (
+        <p className="lab-running" role="status">Preparing the rows</p>
+      )}
       {uploadError && <p className="lab-error" role="alert">{uploadError}</p>}
 
       {key === "custom" && upload && (
@@ -155,20 +174,16 @@ export default function Lab({ datasets }) {
           </p>
         </fieldset>
       )}
-      {key === "custom" && custom?.error && <p className="lab-error" role="alert">{custom.error}</p>}
+      {key === "custom" && current?.error && <p className="lab-error" role="alert">{current.error}</p>}
 
       {active && (
         <p className="lab-about">
           {active.note}
-          {state.sampled?.permutation && ` The permutation test runs on a random ${state.sampled.permutation} of these rows, which is ample for the answer and keeps the run to seconds.`}
+          {state.sampled?.permutation && ` The permutation test runs on a random ${state.sampled.permutation} of these rows to keep the run short. ${PERMUTATION_DIFFERENCE}`}
         </p>
       )}
 
-      {state.status === "running" && (
-        <p className="lab-running" role="status">
-          Running {STAGE_LABEL[state.stage] || "the tests"}…
-        </p>
-      )}
+      {state.status === "running" && <Progress stage={state.stage} progress={state.progress} />}
 
       {state.status === "failed" && <p className="lab-error" role="alert">{state.message}</p>}
 
@@ -182,7 +197,7 @@ export default function Lab({ datasets }) {
             The test above compares against a null with no structure. These ask
             different questions, so agreement between them means more than any
             one of them alone.
-            {state.sampled?.evidence && ` Computed on a ${state.sampled.evidence} point sample, which is ample for the answer and keeps the run to seconds.`}
+            {state.sampled?.evidence && ` Computed on a ${state.sampled.evidence} point sample to keep the run short, and a sample can answer differently. ${EVIDENCE_DIFFERENCE}`}
           </p>
           <div className="evidence-grid">
             <Gap gap={state.gap} />
@@ -201,13 +216,51 @@ export default function Lab({ datasets }) {
   );
 }
 
-/** Centre and scale each column, which is what makes distances comparable. */
-function standardise(rows) {
-  const n = rows.length, d = rows[0].length;
-  const mean = new Array(d).fill(0);
-  for (const r of rows) for (let c = 0; c < d; c += 1) mean[c] += r[c] / n;
-  const sd = new Array(d).fill(0);
-  for (const r of rows) for (let c = 0; c < d; c += 1) sd[c] += (r[c] - mean[c]) ** 2 / n;
-  for (let c = 0; c < d; c += 1) sd[c] = Math.sqrt(sd[c]) || 1;
-  return rows.map((r) => r.map((v, c) => (v - mean[c]) / sd[c]));
+function Progress({ stage, progress }) {
+  const stages = Object.keys(STAGE_LABEL);
+  const { done = 0, total = 0 } = progress ?? {};
+  const overall = (stages.indexOf(stage) + (total ? done / total : 0)) / stages.length;
+  return (
+    <div className="lab-progress">
+      <div className="bar" role="progressbar" aria-label="Tests run" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={Math.round(overall * 100)}>
+        <span style={{ width: `${overall * 100}%` }} />
+      </div>
+      <p>
+        <span role="status">Running {STAGE_LABEL[stage]}</span>
+        {total > 0 && `, ${done} of ${total} steps done`}
+      </p>
+    </div>
+  );
+}
+
+/** One CSV worker for the life of the page; each request resolves with its reply. */
+function useCsvWorker() {
+  const ref = useRef(null);
+  useEffect(() => () => { ref.current?.worker.terminate(); ref.current = null; }, []);
+  return useCallback((message) => {
+    if (!ref.current) {
+      const worker = new Worker(new URL("../csv-worker.js", import.meta.url), { type: "module" });
+      const pending = new Map();
+      worker.onmessage = ({ data }) => {
+        const job = pending.get(data.id);
+        pending.delete(data.id);
+        if (data.error) job?.reject(new Error(data.error));
+        else job?.resolve(data);
+      };
+      worker.onerror = () => {
+        for (const job of pending.values()) job.reject(new Error("The file could not be read. Reload the page and try again."));
+        pending.clear();
+        worker.terminate();
+        ref.current = null;
+      };
+      ref.current = { worker, pending, id: 0 };
+    }
+    const { worker, pending } = ref.current;
+    const id = ++ref.current.id;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ ...message, id });
+    });
+  }, []);
 }

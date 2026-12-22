@@ -5,7 +5,7 @@
 // clusters are tighter than uniform spread would give; stability asks whether
 // the same partition comes back when the data is resampled. Agreeing, they
 // are strong evidence. Disagreeing, they say which assumption is load bearing.
-import { mulberry32, kmeans, silhouette } from "./cluster.js";
+import { mulberry32, kmeans, silhouetteScorer } from "./cluster.js";
 
 const integers = (rng, n) => Math.floor(rng() * n);
 
@@ -38,22 +38,35 @@ export function gmmLabels(X, k, seed, iters = 40, reg = 1e-6) {
   const colMean = new Array(d).fill(0);
   for (const row of X) for (let f = 0; f < d; f += 1) colMean[f] += row[f] / n;
   for (const row of X) for (let f = 0; f < d; f += 1) colVar[f] += (row[f] - colMean[f]) ** 2 / n;
-  const variances = Array.from({ length: k }, () => colVar.map((v) => v + reg));
+  const variances = Array.from({ length: k }, () => Float64Array.from(colVar, (v) => v + reg));
   let weights = new Array(k).fill(1 / k);
 
   const logp = Array.from({ length: n }, () => new Float64Array(k));
   for (let it = 0; it < iters; it += 1) {
-    for (let j = 0; j < k; j += 1) {
+    const base = variances.map((v, j) => {
       let logDet = 0;
-      for (let f = 0; f < d; f += 1) logDet += Math.log(2 * Math.PI * variances[j][f]);
-      const lw = Math.log(weights[j] + 1e-300);
-      for (let i = 0; i < n; i += 1) {
-        let quad = 0;
-        for (let f = 0; f < d; f += 1) {
-          const diff = X[i][f] - means[j][f];
-          quad += (diff * diff) / variances[j][f];
+      for (let f = 0; f < d; f += 1) logDet += Math.log(2 * Math.PI * v[f]);
+      return Math.log(weights[j] + 1e-300) - 0.5 * logDet;
+    });
+    for (let i = 0; i < n; i += 1) {
+      const row = X[i];
+      let top = -Infinity;
+      for (let j = 0; j < k; j += 1) {
+        const mean = means[j], v = variances[j];
+        let quad = 0, f = 0, value = base[j];
+        while (f < d) {
+          const end = Math.min(f + 32, d);
+          for (; f < end; f += 1) {
+            const diff = row[f] - mean[f];
+            quad += (diff * diff) / v[f];
+          }
+          value = base[j] - 0.5 * quad;
+          // exp() of anything under -746 is exactly 0, and the sum can only
+          // grow, so this component takes no part of this point.
+          if (value - top < -746) { value = -Infinity; break; }
         }
-        logp[i][j] = lw - 0.5 * logDet - 0.5 * quad;
+        logp[i][j] = value;
+        if (value > top) top = value;
       }
     }
 
@@ -70,14 +83,21 @@ export function gmmLabels(X, k, seed, iters = 40, reg = 1e-6) {
     for (let j = 0; j < k; j += 1) {
       const m = mass[j] + 1e-300;
       weights[j] = mass[j] / n;
-      const mean = new Array(d).fill(0);
-      for (let i = 0; i < n; i += 1) for (let f = 0; f < d; f += 1) mean[f] += (resp[i][j] * X[i][f]) / m;
-      means[j] = mean;
-      const varr = new Array(d).fill(0);
+      // A point with no responsibility adds exactly zero to both sums.
+      const mean = new Float64Array(d);
       for (let i = 0; i < n; i += 1) {
+        const r = resp[i][j], row = X[i];
+        if (r === 0) continue;
+        for (let f = 0; f < d; f += 1) mean[f] += (r * row[f]) / m;
+      }
+      means[j] = mean;
+      const varr = new Float64Array(d);
+      for (let i = 0; i < n; i += 1) {
+        const r = resp[i][j], row = X[i];
+        if (r === 0) continue;
         for (let f = 0; f < d; f += 1) {
-          const diff = X[i][f] - mean[f];
-          varr[f] += (resp[i][j] * diff * diff) / m;
+          const diff = row[f] - mean[f];
+          varr[f] += (r * diff * diff) / m;
         }
       }
       variances[j] = varr.map((v) => v + reg);
@@ -103,12 +123,19 @@ export function wardTree(X) {
   const merges = [];
   let nextId = n;
 
-  const cost = (a, b) => {
+  // Given up once it passes `limit`: the sum only grows, so a candidate that
+  // far behind cannot be the nearest.
+  const cost = (a, b, limit) => {
     const ca = centroids.get(a), cb = centroids.get(b);
-    let total = 0;
-    for (let f = 0; f < d; f += 1) { const diff = ca[f] - cb[f]; total += diff * diff; }
     const sa = sizes.get(a), sb = sizes.get(b);
-    return ((sa * sb) / (sa + sb)) * total;
+    const factor = (sa * sb) / (sa + sb);
+    let total = 0, f = 0;
+    while (f < d) {
+      const end = Math.min(f + 32, d);
+      for (; f < end; f += 1) { const diff = ca[f] - cb[f]; total += diff * diff; }
+      if (factor * total > limit) break;
+    }
+    return factor * total;
   };
 
   let chain = [];
@@ -118,7 +145,7 @@ export function wardTree(X) {
     let best = null, bestCost = Infinity;
     for (const c of active) {
       if (c === a) continue;
-      const dd = cost(a, c);
+      const dd = cost(a, c, bestCost);
       if (dd < bestCost || (dd === bestCost && (best === null || c < best))) { best = c; bestCost = dd; }
     }
     if (chain.length >= 2 && chain[chain.length - 2] === best) {
@@ -127,7 +154,7 @@ export function wardTree(X) {
       const merged = nextId; nextId += 1;
       const su = sizes.get(u), sb = sizes.get(b), total = su + sb;
       const cu = centroids.get(u), cb = centroids.get(b);
-      const mean = new Array(d);
+      const mean = new Float64Array(d);
       for (let f = 0; f < d; f += 1) mean[f] = (cu[f] * su + cb[f] * sb) / total;
       centroids.set(merged, mean); sizes.set(merged, total);
       merges.push([u, b]);
@@ -175,7 +202,7 @@ function withinDispersion(X, labels) {
 }
 
 /** Tibshirani, Walther and Hastie (2001). */
-export function gapStatistic(X, ks, seed, draws = 10, onStep) {
+export function gapStatistic(X, ks, seed, draws = 10) {
   const rng = mulberry32(seed);
   const n = X.length, d = X[0].length;
   const lo = new Array(d).fill(Infinity), hi = new Array(d).fill(-Infinity);
@@ -188,12 +215,11 @@ export function gapStatistic(X, ks, seed, draws = 10, onStep) {
   const reference = ks.map(() => []);
   for (let b = 0; b < draws; b += 1) {
     const U = Array.from({ length: n }, () => {
-      const row = new Array(d);
+      const row = new Float64Array(d);
       for (let f = 0; f < d; f += 1) row[f] = lo[f] + (hi[f] - lo[f]) * rng();
       return row;
     });
     ks.forEach((k, i) => reference[i].push(withinDispersion(U, kmeans(U, k, seed + b).labels)));
-    onStep?.();
   }
 
   const perK = ks.map((k, i) => {
@@ -204,13 +230,7 @@ export function gapStatistic(X, ks, seed, draws = 10, onStep) {
              logW: observed[i], refLogW: mean };
   });
 
-  // The standard rule: the smallest k whose gap is within one standard error
-  // of the next k's. Taking the maximum over-selects.
-  let chosenK = null;
-  for (let i = 0; i < perK.length - 1; i += 1) {
-    if (perK[i].gap >= perK[i + 1].gap - perK[i + 1].s) { chosenK = perK[i].k; break; }
-  }
-  return { perK, chosenK };
+  return { perK, chosenK: chooseK(perK) };
 }
 
 /** Agreement between two labellings, corrected for chance. */
@@ -244,7 +264,7 @@ const labeller = {
 };
 
 /** Bootstrap stability: does the same partition come back? */
-export function stability(X, ks, seed, algorithm = "kmeans", draws = 6, onStep) {
+export function stability(X, ks, seed, algorithm = "kmeans", draws = 6) {
   const rng = mulberry32(seed);
   const n = X.length;
 
@@ -268,7 +288,6 @@ export function stability(X, ks, seed, algorithm = "kmeans", draws = 6, onStep) 
       idx.forEach((original, position) => { if (!first.has(original)) first.set(original, lb[position]); });
       scores.get(k).push(adjustedRand(seen.map((i) => first.get(i)), seen.map((i) => base.get(k)[i])));
     }
-    onStep?.();
   }
 
   return ks.map((k) => {
@@ -278,15 +297,24 @@ export function stability(X, ks, seed, algorithm = "kmeans", draws = 6, onStep) 
   });
 }
 
+/** The smallest k whose gap is within one standard error of the next k's.
+ * Taking the maximum instead over-selects. */
+export function chooseK(perK) {
+  for (let i = 0; i < perK.length - 1; i += 1) {
+    if (perK[i].gap >= perK[i + 1].gap - perK[i + 1].s) return perK[i].k;
+  }
+  return null;
+}
+
 /** Silhouette per k for each algorithm, so the answer is not k-means' alone. */
-export function byAlgorithm(X, ks, seed, onStep) {
+export function byAlgorithm(X, ks, seed, names = ["kmeans", "gmm", "ward"],
+  score = silhouetteScorer(X, 400, seed)) {
   const out = {};
-  for (const name of ["kmeans", "gmm", "ward"]) {
+  for (const name of names) {
     const tree = name === "ward" ? wardTree(X) : null;
     out[name] = ks.map((k) => {
       const labels = name === "ward" ? wardLabels(tree, k) : labeller[name](X, k, seed);
-      onStep?.();
-      return { k, silhouette: silhouette(X, labels, 400, seed) };
+      return { k, silhouette: score(labels) };
     });
   }
   return out;

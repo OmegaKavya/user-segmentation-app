@@ -168,3 +168,14 @@ export function matrix(rows, columns) {
     .map((r) => columns.map((c) => toNumber(r[c.index])))
     .filter((values) => values.every((v) => Number.isFinite(v)));
 }
+
+/** Centre and scale each column, which is what makes distances comparable. */
+export function standardise(rows) {
+  const n = rows.length, d = rows[0].length;
+  const mean = new Array(d).fill(0);
+  for (const r of rows) for (let c = 0; c < d; c += 1) mean[c] += r[c] / n;
+  const sd = new Array(d).fill(0);
+  for (const r of rows) for (let c = 0; c < d; c += 1) sd[c] += (r[c] - mean[c]) ** 2 / n;
+  for (let c = 0; c < d; c += 1) sd[c] = Math.sqrt(sd[c]) || 1;
+  return rows.map((r) => r.map((v, c) => (v - mean[c]) / sd[c]));
+}

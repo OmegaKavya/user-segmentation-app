@@ -2,60 +2,64 @@
 //
 // Four analyses over seven values of k is a lot of arithmetic. Posting each
 // result as it lands means the page fills in progressively instead of showing
-// a spinner for twenty seconds, and the permutation test, which is the one
-// that answers the headline question, is deliberately run first.
-import { assess, mulberry32 } from "./cluster.js";
-import { gapStatistic, stability, byAlgorithm } from "./methods.js";
+// a spinner for the whole run, and the permutation test, which is the one that
+// answers the headline question, is deliberately run first. The work is shared
+// among further workers, and progress is counted as their tasks finish.
+import { summarise } from "./cluster.js";
+import { chooseK } from "./methods.js";
+import { samples } from "./sample.js";
+import { createPool } from "./pool.js";
 
-// The heavy tests are quadratic in the number of points. Five hundred is far
-// more than enough to answer a yes or no, and keeps the whole run in seconds.
-const HEAVY_LIMIT = 500;
-// The permutation test is linear in the rows, since its silhouette samples
-// 400, but it runs 217 clusterings: on a 100,000 row upload that is minutes
-// of a stalled tab. Two thousand keeps both built-in datasets whole, so
-// their results are exactly those the page has always shown.
-const PERMUTATION_LIMIT = 2000;
+const ALGORITHMS = ["kmeans", "gmm", "ward"];
 
-function subsample(X, limit, seed = 42) {
-  if (X.length <= limit) return X;
-  const rng = mulberry32(seed);
-  const idx = Array.from({ length: X.length }, (_, i) => i);
-  for (let i = idx.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [idx[i], idx[j]] = [idx[j], idx[i]];
-  }
-  return idx.slice(0, limit).sort((a, b) => a - b).map((i) => X[i]);
-}
-
-self.onmessage = (event) => {
-  const { X, ks, repeats } = event.data;
+self.onmessage = async (event) => {
+  const { X, ks, repeats, prepared } = event.data;
+  const post = (type, payload) => self.postMessage({ type, ...payload });
+  let pool;
   try {
-    const post = (type, payload) => self.postMessage({ type, ...payload });
+    // An upload arrives already sampled; the built-in datasets arrive whole.
+    const { P, S, total } = prepared ?? samples(X);
+    const size = (sample) => (sample.length < total ? sample.length : null);
+    const sampled = { permutation: size(P), evidence: size(S) };
+    pool = createPool({ P, S });
 
-    // Same seed and shuffle, so every point in the smaller sample is in the larger.
-    const P = subsample(X, PERMUTATION_LIMIT);
-    const S = subsample(X, HEAVY_LIMIT);
-    const size = (sample) => (sample.length < X.length ? sample.length : null);
-    // Sent before the first result, so the verdict never appears to cover
-    // rows it did not see.
-    post("stage", { stage: "permutation", sampled: { permutation: size(P), evidence: size(S) } });
-    post("permutation", { result: assess(P, { ks, repeats }) });
+    const stage = async (name, jobs) => {
+      let done = 0;
+      // Sent before the first result, so the verdict never appears to cover
+      // rows it did not see.
+      post("stage", { stage: name, sampled });
+      post("progress", { done, total: jobs.length });
+      return Promise.all(jobs.map(async ([task, args]) => {
+        const result = await pool.run(task, args);
+        done += 1;
+        post("progress", { done, total: jobs.length });
+        return result;
+      }));
+    };
 
-    post("stage", { stage: "gap" });
-    post("gap", { result: gapStatistic(S, ks, 42, 10) });
+    const permutation = await stage("permutation", [
+      ...ks.map((k) => ["observed", { k }]),
+      ...Array.from({ length: repeats }, (_, r) => ["null", { ks, r }]),
+    ]);
+    post("permutation", { result: summarise(permutation.slice(0, ks.length), permutation.slice(ks.length)) });
 
-    post("stage", { stage: "algorithms" });
-    post("algorithms", { result: byAlgorithm(S, ks, 42) });
+    const gap = await stage("gap", ks.map((k) => ["gap", { k }]));
+    post("gap", { result: { perK: gap, chosenK: chooseK(gap) } });
 
-    post("stage", { stage: "stability" });
-    const out = {};
-    for (const algo of ["kmeans", "gmm", "ward"]) {
-      out[algo] = stability(S, ks, 42, algo, 6);
-      post("stability", { result: { ...out } });
-    }
+    // Ward builds one tree for every k, so it is one task; the others are one
+    // task per k.
+    const split = ALGORITHMS.flatMap((name) => (name === "ward" ? [{ name, ks }]
+      : ks.map((k) => ({ name, ks: [k] }))));
+    const gather = (parts) => Object.fromEntries(ALGORITHMS.map((name) => [name,
+      parts.flatMap((part, i) => (split[i].name === name ? part : []))]));
+
+    post("algorithms", { result: gather(await stage("algorithms", split.map((args) => ["algorithm", args]))) });
+    post("stability", { result: gather(await stage("stability", split.map((args) => ["stability", args]))) });
 
     post("done", {});
   } catch (error) {
-    self.postMessage({ type: "error", message: String(error?.stack || error) });
+    post("error", { message: String(error?.stack || error) });
+  } finally {
+    pool?.close();
   }
 };

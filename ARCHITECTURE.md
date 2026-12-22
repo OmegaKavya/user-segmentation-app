@@ -6,11 +6,13 @@
 graph TD
     D[data/user_profiles_for_ads.csv<br/>1000 profiles] -->|scripts/bake_datasets.py| J[web/src/datasets.json<br/>standardised matrices]
     B[make_blobs control<br/>900 records, 3 real groups] --> J
-    J --> W[web/src/worker.js<br/>Web Worker]
-    W --> C[web/src/cluster.js<br/>k-means, silhouette, permutation test]
+    J --> W[web/src/worker.js<br/>coordinating Web Worker]
+    W --> T[web/src/task-worker.js<br/>up to 4 workers]
+    T --> C[web/src/cluster.js and methods.js<br/>the four tests]
     C --> U[React client on Firebase Hosting]
     P[analysis/validity.py<br/>reference implementation] -.->|scripts/verify_cluster.mjs| C
-    CSV[a visitor's own CSV] --> W
+    CSV[a visitor's own CSV] --> V[web/src/csv-worker.js<br/>parse, standardise, sample]
+    V --> W
 ```
 
 No server. The dashed edge is what makes that safe.
@@ -58,8 +60,23 @@ heavy overlap is run through the identical code in front of the reader.
 **Standardisation, always.** Distances are meaningless across columns with
 different units, and k-means is a distance method.
 
-**A worker.** 30 shuffles at 7 values of k is 217 clusterings and 217
-silhouettes. On the main thread the page would freeze.
+**Workers.** 30 shuffles at 7 values of k is 217 clusterings and 217
+silhouettes. On the main thread the page would freeze, so reading an upload and
+running the tests both happen off it.
+
+The tests split into pieces that do not depend on one another (one shuffle, one
+k, one algorithm), which a coordinating worker shares among up to four more:
+two on a phone or a machine reporting 4 GB or less, and always one core fewer
+than the machine has. Shuffle number r starts from the generator state a single
+thread would have reached, so the numbers are identical however the work is
+divided; `web/src/pool.test.mjs` checks that. Where a worker cannot start
+workers, the same tasks run one after another.
+
+**Speed without changing results.** With many columns, nearly all the time goes
+into distances. The distances between the silhouette's sampled points are
+computed once per dataset rather than once per k, and a distance, a Ward merge
+cost or a mixture component is abandoned as soon as it can no longer win. Each
+shortcut drops only work whose result would be discarded.
 
 ## The other three tests
 
@@ -102,19 +119,25 @@ so a dataset with genuinely non-convex structure, rings or spirals, could fail
 every test here and still contain groups. The honest statement remains "these
 methods found nothing beyond chance", not "this data has no structure".
 
-The heavy tests run on a 500 point subsample when the data is larger, since
-silhouette and Ward linkage are both quadratic. That is ample for a yes or no
-and keeps the whole run under ten seconds. The permutation test is linear in
-the rows but clusters them 217 times, so above 2,000 rows it runs on a seeded
-sample of 2,000 (the 500 are drawn from within it), and the page says so
-before the verdict arrives. Both built-in datasets are under 2,000 rows and
-are tested whole.
+The other three tests run on a 500 point subsample when the data is larger,
+since Ward linkage is quadratic and the rest repeat many times over. The
+permutation test is linear in the rows but clusters them 217 times, so above
+2,000 rows it runs on a seeded sample of 2,000 (the 500 are drawn from within
+it). Both built-in datasets are under 2,000 rows, so their permutation test
+uses every row.
+
+A sample can answer differently, and the page says how far it did in
+`scripts/compare_sampled.py`: the permutation test agreed in all three sets
+large enough to be sampled, the best stability score moved by up to 0.07 and
+each algorithm's best silhouette by up to 0.03 over five datasets, and on one
+of them the gap statistic chose k = 2 on the sample against 3 on all rows.
 
 ## Verification
 
 `scripts/verify_parity.py` requires the browser implementation to reproduce the
 Python reference in `analysis/`. It runs the reference on both bundled datasets
-with the page's settings (k from 2 to 8, 30 shuffles, 10 gap draws, 6 bootstrap
+and on a generated one with 100 columns, wide enough to reach the shortcuts
+above, with the page's settings (k from 2 to 8, 30 shuffles, 10 gap draws, 6 bootstrap
 draws), writes the results to a temporary directory and has two Node scripts
 compare them. Both languages draw from one mulberry32 generator, so the random
 sequences match and the results can be compared as numbers rather than as
@@ -122,5 +145,5 @@ distributions. Cluster sizes and the chosen k must be identical.
 
 | Script | Numbers compared | Worst relative difference |
 | --- | ---: | ---: |
-| `verify_cluster.mjs`, permutation test | 62 | 1.5e-15 |
-| `verify_methods.mjs`, gap, stability, three algorithms | 114 | 2.8e-14 |
+| `verify_cluster.mjs`, permutation test | 93 | 1.5e-15 |
+| `verify_methods.mjs`, gap, stability, three algorithms | 170 | 2.8e-14 |

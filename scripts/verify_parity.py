@@ -1,6 +1,7 @@
 """Check the browser implementation against the Python reference.
 
-Runs the reference on the two bundled datasets with the page's own settings,
+Runs the reference on the two bundled datasets and one wider generated one with
+the page's own settings,
 writes the results to a temporary directory and has the Node scripts compare
 the JavaScript against them. Needs numpy and node; run from anywhere:
 
@@ -35,9 +36,19 @@ def subsample(X, limit, seed=42):
     return X[np.sort(Mulberry32(seed).permutation(np.arange(len(X)))[:limit])]
 
 
+def wide():
+    """Three groups in 100 columns. The browser code abandons a distance or a
+    mixture component once it can no longer win, which only happens when there
+    are more columns than the bundled datasets have."""
+    rng = np.random.default_rng(0)
+    centres = rng.normal(0, 3, (3, 100))
+    return (centres[np.arange(600) % 3] + rng.normal(0, 1, (600, 100))).round(4)
+
+
 def main():
     with open(os.path.join(ROOT, "web", "src", "datasets.json")) as handle:
         datasets = json.load(handle)
+    datasets["wide"] = {"X": wide().tolist()}
 
     cluster, methods = {}, {}
     for name, data in datasets.items():
