@@ -71,13 +71,27 @@ two on a phone or a machine reporting 4 GB or less, and always one core fewer
 than the machine has. Shuffle number r starts from the generator state a single
 thread would have reached, so the numbers are identical however the work is
 divided; `web/src/pool.test.mjs` checks that. Where a worker cannot start
-workers, the same tasks run one after another.
+workers, or one fails to load or dies, the unfinished tasks run one after
+another instead.
 
 **Speed without changing results.** With many columns, nearly all the time goes
 into distances. The distances between the silhouette's sampled points are
 computed once per dataset rather than once per k, and a distance, a Ward merge
 cost or a mixture component is abandoned as soon as it can no longer win. Each
 shortcut drops only work whose result would be discarded.
+
+## Reading an upload
+
+Numbers may carry thousands separators in western (1,234,567) or Indian
+(12,34,567) grouping. A column written with decimal commas, with dots for
+thousands, or with currency, percent or other symbols is listed with the reason
+it is left out, because reading it cell by cell would change its values or hide
+it. Columns that look like labels (row numbers, ids, postcodes, phone numbers)
+and columns with other text among their numbers start unticked. The rules are
+in `web/src/csv.js`, with cases for each in `web/src/csv.test.mjs`.
+
+A file picked while another is still being read replaces it, and the CSV worker
+keeps the rows of whichever one the page shows.
 
 ## The other three tests
 
