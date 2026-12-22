@@ -79,3 +79,20 @@ test("a run shared among workers posts exactly the results of a single thread", 
   assert.strictEqual(alone.at(-1).type, "done");
   await withWorkers(async () => assert.deepStrictEqual(await run(), alone));
 });
+
+test("on a single thread, progress goes out between tasks rather than at the end of a stage", async () => {
+  const posted = [];
+  globalThis.self = { postMessage: (m) => posted.push(m) };
+  await import("./worker.js?single");
+  const seen = new Set();
+  let running = true;
+  const watch = () => {
+    seen.add(posted.filter((m) => m.type === "progress").length);
+    if (running) setImmediate(watch);
+  };
+  watch();
+  await globalThis.self.onmessage({ data: { X: rows, ks: [2, 3], repeats: 4 } });
+  running = false;
+  // The permutation stage alone posts a count of 0 and one for each of 6 tasks.
+  for (const count of [2, 3, 4, 5, 6]) assert.ok(seen.has(count), `${count} progress messages: ${[...seen]}`);
+});

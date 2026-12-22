@@ -3,8 +3,19 @@ import { createTasks } from "./tasks.js";
 // Where workers cannot be started from a worker, the tasks run here instead,
 // one after another.
 function inline(data) {
-  const tasks = createTasks(data);
-  return { run: async (name, args) => tasks[name](args), close() {} };
+  let tasks, turn = Promise.resolve();
+  return {
+    run(name, args) {
+      // Each task waits for a fresh turn of the event loop, so the one before
+      // is reported as done before this one starts.
+      const result = turn
+        .then(() => new Promise((resolve) => { setTimeout(resolve, 0); }))
+        .then(() => (tasks ??= createTasks(data))[name](args));
+      turn = result.catch(() => {});
+      return result;
+    },
+    close() {},
+  };
 }
 
 /** How many workers to start: one core is left for the page, and each worker
