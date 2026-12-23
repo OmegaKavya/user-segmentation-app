@@ -35,14 +35,32 @@ export default function Chart({ results }) {
   const ticks = 4;
   const gridlines = Array.from({ length: ticks + 1 }, (_, i) => lo + ((hi - lo) * i) / ticks);
 
+  const onKeyDown = (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const last = results.length - 1;
+    const step = (by) => (hover === null ? 0 : Math.min(last, Math.max(0, hover + by)));
+    const to = {
+      ArrowRight: step(1), ArrowUp: step(1), ArrowLeft: step(-1), ArrowDown: step(-1), Home: 0, End: last,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    setHover(to);
+  };
+  const read = hover === null ? null : results[hover];
+
   return (
     <figure className="chart">
       <figcaption>
         Silhouette at each k, against the shuffled null
       </figcaption>
 
-      <svg viewBox={`0 0 ${W} ${H}`} role="img"
+      <svg viewBox={`0 0 ${W} ${H}`} role="slider" tabIndex={0}
         aria-label="Silhouette score per number of clusters, compared with a null band from independently shuffled columns."
+        aria-valuemin={ks[0]} aria-valuemax={ks.at(-1)} aria-valuenow={read ? read.k : ks[0]}
+        aria-valuetext={read
+          ? `k = ${read.k}, silhouette ${read.silhouette.toFixed(4)}, null ${read.nullMean.toFixed(4)}`
+          : "No k chosen"}
+        onKeyDown={onKeyDown} onBlur={() => setHover(null)}
         onMouseLeave={() => setHover(null)}>
         {gridlines.map((v) => (
           <g key={v}>
@@ -72,7 +90,7 @@ export default function Chart({ results }) {
         <span><i className="swatch band-swatch" />null, mean ±1 sd</span>
       </div>
 
-      <p className="chart-readout" aria-live="polite">
+      <p className="chart-readout">
         {hover !== null ? (
           <>
             <b>k = {results[hover].k}</b>: silhouette {results[hover].silhouette.toFixed(4)},
@@ -81,7 +99,7 @@ export default function Chart({ results }) {
             from it. Cluster sizes {results[hover].sizes.join(", ")}.
           </>
         ) : (
-          <>Hover any k to read it. A line inside the band means no structure at that k.</>
+          <>Hover any k, or use the arrow keys, to read it. A line inside the band means no more than chance at that k.</>
         )}
       </p>
     </figure>

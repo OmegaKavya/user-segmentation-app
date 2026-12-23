@@ -28,7 +28,7 @@ const STAGE_LABEL = {
   stability: "bootstrap stability",
 };
 
-export default function Lab({ datasets }) {
+export default function Lab({ datasets, missing }) {
   const [key, setKey] = useState("ads");
   // The uploaded file's numeric columns and which of them are in play. The
   // rows stay in the CSV worker, which prepares them again on every tick, so
@@ -167,10 +167,11 @@ export default function Lab({ datasets }) {
       <div className="lab-picks">
         {datasets && Object.entries(datasets).map(([id, d]) => (
           <button key={id} type="button" className={`pick${key === id ? " on" : ""}`}
-            onClick={() => pick(id)}>{d.title}</button>
+            aria-pressed={key === id} onClick={() => pick(id)}>{d.title}</button>
         ))}
         {upload && (
-          <button type="button" className={`pick${key === "custom" ? " on" : ""}`}
+          <button type="button" className={`pick file${key === "custom" ? " on" : ""}`}
+            aria-pressed={key === "custom"} title={upload.name}
             onClick={() => pick("custom")}>{upload.name}</button>
         )}
         <label className="pick upload">
@@ -179,6 +180,11 @@ export default function Lab({ datasets }) {
             onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
+      {missing && (
+        <p className="lab-error" role="alert">
+          The built-in datasets did not load. Reload the page to try again, or upload a CSV.
+        </p>
+      )}
       {reading && <p className="lab-running" role="status">Reading the file</p>}
       {key === "custom" && upload && !current && !reading && (
         <p className="lab-running" role="status">Preparing the rows</p>
@@ -225,7 +231,7 @@ export default function Lab({ datasets }) {
           <Verdict result={state.permutation} />
           <Chart results={state.permutation.perK} />
 
-          <h3 className="lab-sub">Two more lines of evidence</h3>
+          <h3 className="lab-sub">Three more lines of evidence</h3>
           <p className="lab-sub-note">
             The test above compares against a null with no structure. These ask
             different questions, so agreement between them means more than any

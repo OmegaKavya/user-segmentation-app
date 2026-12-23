@@ -8,13 +8,14 @@ import "./App.css";
 
 export default function App() {
   const [datasets, setDatasets] = useState(null);
+  const [missing, setMissing] = useState(false);
 
   useEffect(() => {
     // A separate chunk, so the page paints before the data arrives.
     let live = true;
     import("./datasets.json")
       .then((m) => { if (live) setDatasets(m.default ?? m); })
-      .catch(() => {});
+      .catch(() => { if (live) setMissing(true); });
     return () => { live = false; };
   }, []);
 
@@ -22,7 +23,7 @@ export default function App() {
     <>
       <Hero />
       <main className="shell">
-        <Lab datasets={datasets} />
+        <Lab datasets={datasets} missing={missing} />
         <SiteVideo />
         <Finding />
       </main>
