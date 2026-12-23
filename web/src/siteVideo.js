@@ -12,4 +12,7 @@ export const VIDEO_BASE = "https://omegakavya.github.io/videos/user-segmentation
 // While `seconds` is 0 the page shows no video and no empty space. `about`
 // tells a screen reader what the pictures show: the video has music and no
 // speech.
-export const siteVideo = { seconds: 0, about: "" };
+export const siteVideo = {
+  seconds: 44,
+  about: "A thousand dots fall into four tidy groups, get shuffled, and fall into four groups just as tidy, which shows the first four were never real; then the site is given data with real groups and four tests agree that they are there.",
+};

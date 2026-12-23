@@ -1,4 +1,5 @@
 import React from "react";
+import SiteVideo from "./SiteVideo.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import "./Hero.css";
 
@@ -14,6 +15,8 @@ export default function Hero() {
           elbow plot will usually suggest a number. Neither says the groups
           exist. This runs the test that does, in your browser.
         </p>
+
+        <SiteVideo link />
 
         <dl className="hero-stats">
           <div>
