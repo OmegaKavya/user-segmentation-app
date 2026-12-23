@@ -48,6 +48,12 @@ self.onmessage = async ({ data: { id, file, chosen, stored, keep, discard } }) =
     if (!files.has(stored)) throw new Error("The file is no longer loaded. Upload it again.");
     const { rows, columns } = files.get(stored);
     const complete = matrix(rows, columns.filter((c) => chosen.includes(c.index)));
+    // Without two that vary there are no groups to look for, and the tests
+    // would still return a verdict.
+    const varying = chosen.filter((_, c) => complete.some((row) => row[c] !== complete[0][c]));
+    if (complete.length >= 30 && varying.length < 2) {
+      throw new Error("Fewer than two of the chosen columns vary: the rest hold the same value in every row.");
+    }
     self.postMessage({
       id,
       kept: complete.length,

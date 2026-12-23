@@ -45,6 +45,13 @@ test("the rows used are those of the file the page kept, whichever was read last
   assert.match((await send({ id: 27, chosen: [0, 1], stored: 25 })).error, /no longer loaded/);
 });
 
+test("columns that never vary get an error rather than a verdict", async () => {
+  const body = Array.from({ length: 40 }, (_, i) => `${i % 9},7,${i % 5}`).join("\n");
+  await send({ id: 30, file: file(`a,same,b\n${body}`) });
+  assert.match((await send({ id: 31, chosen: [0, 1], stored: 30 })).error, /Fewer than two .* vary/);
+  assert.strictEqual((await send({ id: 32, chosen: [0, 1, 2], stored: 30 })).kept, 40);
+});
+
 test("a file with another separator is named as the trouble", async () => {
   for (const separator of [";", "\t", "|"]) {
     const text = ["a", "b"].join(separator) + "\n" + ["1", "2"].join(separator);
