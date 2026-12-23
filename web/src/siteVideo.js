@@ -14,5 +14,5 @@ export const VIDEO_BASE = "https://omegakavya.github.io/videos/user-segmentation
 // speech.
 export const siteVideo = {
   seconds: 44,
-  about: "A thousand dots fall into four tidy groups, get shuffled, and fall into four groups just as tidy, which shows the first four were never real; then the site is given data with real groups and four tests agree that they are there.",
+  about: "A thousand dots fall into four tidy groups, get shuffled, and fall into four groups just as tidy, so the first four are no better than chance; then the site is given data with real groups and four tests agree that they are there.",
 };
