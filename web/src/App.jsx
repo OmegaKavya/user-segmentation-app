@@ -3,6 +3,7 @@ import Hero from "./components/Hero.jsx";
 import Lab from "./components/Lab.jsx";
 import Finding from "./components/Finding.jsx";
 import Signature from "./components/Signature.jsx";
+import SiteVideo from "./components/SiteVideo.jsx";
 import "./App.css";
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
       <Hero />
       <main className="shell">
         <Lab datasets={datasets} />
+        <SiteVideo />
         <Finding />
       </main>
       <footer className="footer">
