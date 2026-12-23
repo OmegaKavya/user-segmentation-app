@@ -134,3 +134,7 @@ cd web && npm install && npm test && npm run dev
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the method and the decisions behind
 it.
+
+## License
+
+The code is [MIT](LICENSE). The bundled datasets were made by others and stay under their own terms.
