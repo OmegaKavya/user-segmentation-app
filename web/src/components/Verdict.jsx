@@ -4,10 +4,6 @@ import "./Verdict.css";
 // The headline. A silhouette that does not beat the shuffled null means the
 // partition is arbitrary, however tidy the chart looks, so that comparison is
 // what gets the large type rather than the silhouette on its own.
-// Across seven values of k, so the threshold is tightened for the seven
-// chances taken: 0.05/7 by Bonferroni, which 1/21 cannot reach. In practice a
-// result only passes when it is far clear of the null, which is the correct
-// bar for a claim that groups exist.
 // The permutation test already accounts for searching over k, so this is a
 // plain threshold rather than a corrected one.
 const ALPHA = 0.05;
@@ -26,7 +22,7 @@ export default function Verdict({ result }) {
   return (
     <div className={`verdict ${v.real ? "yes" : "no"}`}>
       <p className="eyebrow">The answer</p>
-      <h3>{v.real ? "Yes, there is structure here" : "No, these clusters are not real"}</h3>
+      <h3>{v.real ? "Yes, there is structure here" : "No evidence that these clusters are real"}</h3>
 
       {v.real ? (
         <p>
@@ -43,9 +39,10 @@ export default function Verdict({ result }) {
           <b>{v.verdict.bestSilhouette.toFixed(3)}</b> at k = {v.verdict.bestK},
           against {v.verdict.nullBestMean.toFixed(3)} for a shuffled copy's best
           k, on average. <b>p = {v.verdict.p.toFixed(3)}</b> over{" "}
-          {v.verdict.repeats} shuffles, which is no evidence at all. Destroy
-          every relationship between the columns and k-means scores the same,
-          so the partition it returns is a partition of a featureless cloud.
+          {v.verdict.repeats} shuffles, above the usual cut-off of {ALPHA}. With
+          every relationship between the columns destroyed, k-means does this
+          well too often for the groups to count as more than chance. That is
+          not proof that there are none.
         </p>
       )}
     </div>

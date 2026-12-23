@@ -171,7 +171,7 @@ export function Synthesis({ permutation, gap, stability: s, algorithms }) {
       <p className="eyebrow">Taken together</p>
       <p className="synth-line">
         {unanimous
-          ? `All four tests agree: ${yes === 0 ? "there is no structure here." : "the groups are real."}`
+          ? `All four tests agree: ${yes === 0 ? "none of them finds structure here." : "the groups are real."}`
           : `${yes} of ${votes.length} tests find structure, which is the interesting case: the disagreement says the result depends on an assumption rather than on the data.`}
       </p>
       <ul className="synth-votes">
