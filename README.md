@@ -6,7 +6,7 @@ that runs in the browser.
 This began as a user segmentation dashboard. It clustered a thousand
 ad-audience profiles into four groups, named them Power Users, Premium
 Engagers, Digital Natives and Casual Browsers, and reported on their
-behaviour. The groups do not exist.
+behaviour. The groups turned out no better than shuffled data.
 
 ## What was wrong
 
